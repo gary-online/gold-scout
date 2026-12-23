@@ -7,7 +7,7 @@ local floor, min, max = math.floor, math.min, math.max
 -- Cheapest first. Defined at the top so every search below uses it.
 local SORT = Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
 
-local DEFAULTS = { mail = 0, scale = 1,
+local DEFAULTS = { tsm = 0, mail = 0, scale = 1,
     cut = 0.05,        -- auction house cut on a sale
     roi = 0.15,        -- wanted profit, as a share of what you pay
     minProfit = 500,   -- smallest profit worth a press, in copper

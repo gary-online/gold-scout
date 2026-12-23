@@ -61,7 +61,8 @@ Prices come from [Umbral Market](https://umbralmarket.com/forever) and from your
 
 ## For developers
 - Source is in `src/`. `python tools/build.py` builds `addon/GoldScout` (some files are merged so updates only need `/reload`).
-- Plans are in [ROADMAP.md](ROADMAP.md).
+- `tests/run.sh` runs the addon tests (needs `lua5.1`).
+- Plans are in [ROADMAP.md](ROADMAP.md). What is finished, what is not checked, and what comes next: [HANDOFF.md](HANDOFF.md).
 
 ## License
 GPL-3.0. See [LICENSE](LICENSE). You may use, change and share GoldScout for free. If you share a changed

@@ -218,7 +218,7 @@ box:SetScript("OnEvent", guard(function(_, e, _, text)
     if e == "MAIL_SHOW" then
         boxOpen, S.mailNote = true, nil
         if ns.AttachToMailbox then ns.AttachToMailbox() end
-        if db.set.mail == 1 and ns.Show and not ns.Visible() then S.tab = "mail"; ns.Show() end
+        if (db.set.mail == 1 or db.set.tsm == 1) and ns.Show and not ns.Visible() then S.tab = "mail"; ns.Show() end
         if CheckInbox then CheckInbox() end
     elseif e == "MAIL_CLOSED" then
         if not boxOpen then return end -- the game can say this twice
@@ -229,4 +229,27 @@ box:SetScript("OnEvent", guard(function(_, e, _, text)
         if S.mode == "mail" and ns.Visible and ns.Visible() then ns.MailPage() else list() end
         if ns.MailButton then ns.MailButton() end
     end
+end))
+
+-- "GoldScout instead of TSM": TradeSkillMaster has its own switch between its windows and the game's.
+-- GoldScout sets that switch just before TradeSkillMaster reads it, and puts it back when you turn this off.
+-- Nothing else in TradeSkillMaster changes: its prices, groups and history keep working.
+local TSM_KEYS = { "g@ @auctionUIContext@showDefault", "g@ @mailingUIContext@showDefault" }
+local early = CreateFrame("Frame")
+early:RegisterEvent("ADDON_LOADED")
+early:SetScript("OnEvent", guard(function(self, _, name)
+    if name ~= "TradeSkillMaster" then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    local mine, theirs = GoldScoutDB, TradeSkillMasterDB
+    if type(mine) ~= "table" or type(theirs) ~= "table" then return end
+    local on = mine.set and mine.set.tsm == 1
+    for _, k in ipairs(TSM_KEYS) do
+        if on and theirs[k] == false then
+            mine.tsmWas = mine.tsmWas or {}
+            mine.tsmWas[k], theirs[k] = true, true
+        elseif not on and mine.tsmWas and mine.tsmWas[k] then
+            theirs[k] = false
+        end
+    end
+    if not on then mine.tsmWas = nil end
 end))

@@ -9,6 +9,12 @@ on:
 permissions:
   contents: write
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - run: python3 tools/build.py && tests/run.sh
   build:
     runs-on: windows-latest
     defaults:

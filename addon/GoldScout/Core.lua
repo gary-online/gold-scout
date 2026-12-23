@@ -7,7 +7,7 @@ local floor, min, max = math.floor, math.min, math.max
 -- Cheapest first. Defined at the top so every search below uses it.
 local SORT = Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
 
-local DEFAULTS = { mail = 0, scale = 1,
+local DEFAULTS = { tsm = 0, mail = 0, scale = 1,
     cut = 0.05,        -- auction house cut on a sale
     roi = 0.15,        -- wanted profit, as a share of what you pay
     minProfit = 500,   -- smallest profit worth a press, in copper
@@ -1771,6 +1771,7 @@ ns.SETTINGS = {
     { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
     { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
     { "mail", "Open at the mailbox", "Opens the Mailbox page when you use a mailbox", 0, 1, 1, "onoff" },
+    { "tsm", "GoldScout instead of TSM", "TradeSkillMaster's auction and mail windows stay closed. Needs /reload", 0, 1, 1, "onoff" },
     { "scale", "Window scale", "100% fits your screen by itself. Change it for bigger or smaller text", 0.7, 1.5, 0.05, "%" },
 }
 function ns.SettingText(i)
@@ -1790,6 +1791,7 @@ function ns.ChangeSetting(i, dir)
     local v = ns.db.set[s[1]] + dir * s[6]
     if s[7] == "%" then v = floor(v * 100 + 0.5) / 100 end
     ns.db.set[s[1]] = max(s[4], math.min(s[5], v))
+    if s[1] == "tsm" then S.message = "Type /reload now. TradeSkillMaster reads this only when the game loads." end
     ns.Refresh()
 end
 function ns.Settings()
@@ -3327,7 +3329,7 @@ box:SetScript("OnEvent", guard(function(_, e, _, text)
     if e == "MAIL_SHOW" then
         boxOpen, S.mailNote = true, nil
         if ns.AttachToMailbox then ns.AttachToMailbox() end
-        if db.set.mail == 1 and ns.Show and not ns.Visible() then S.tab = "mail"; ns.Show() end
+        if (db.set.mail == 1 or db.set.tsm == 1) and ns.Show and not ns.Visible() then S.tab = "mail"; ns.Show() end
         if CheckInbox then CheckInbox() end
     elseif e == "MAIL_CLOSED" then
         if not boxOpen then return end -- the game can say this twice
@@ -3338,5 +3340,28 @@ box:SetScript("OnEvent", guard(function(_, e, _, text)
         if S.mode == "mail" and ns.Visible and ns.Visible() then ns.MailPage() else list() end
         if ns.MailButton then ns.MailButton() end
     end
+end))
+
+-- "GoldScout instead of TSM": TradeSkillMaster has its own switch between its windows and the game's.
+-- GoldScout sets that switch just before TradeSkillMaster reads it, and puts it back when you turn this off.
+-- Nothing else in TradeSkillMaster changes: its prices, groups and history keep working.
+local TSM_KEYS = { "g@ @auctionUIContext@showDefault", "g@ @mailingUIContext@showDefault" }
+local early = CreateFrame("Frame")
+early:RegisterEvent("ADDON_LOADED")
+early:SetScript("OnEvent", guard(function(self, _, name)
+    if name ~= "TradeSkillMaster" then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    local mine, theirs = GoldScoutDB, TradeSkillMasterDB
+    if type(mine) ~= "table" or type(theirs) ~= "table" then return end
+    local on = mine.set and mine.set.tsm == 1
+    for _, k in ipairs(TSM_KEYS) do
+        if on and theirs[k] == false then
+            mine.tsmWas = mine.tsmWas or {}
+            mine.tsmWas[k], theirs[k] = true, true
+        elseif not on and mine.tsmWas and mine.tsmWas[k] then
+            theirs[k] = false
+        end
+    end
+    if not on then mine.tsmWas = nil end
 end))
 end

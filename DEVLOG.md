@@ -2,6 +2,15 @@
 
 Newest first. "In game" means a player checked it in WoW Forever. "Simulator" means only the automatic tests ran.
 
+## 5.2.1 - Dec 22, 2026: GoldScout instead of TSM
+| Part | State |
+|---|---|
+| Setting "GoldScout instead of TSM" (off by default) | Simulator. Sets TradeSkillMaster's own switch between its windows and the game's, for the auction house and mail only, and puts it back when turned off |
+| Settings list scrolls when the window is small | Simulator |
+| Tests are now in `tests/`, with made-up prices | They run on every upload |
+
+**Found while checking:** the game had not loaded 5.0 or later at the last saved session, so nothing from 5.0 on is confirmed in game yet. That session, on an older version, had no new errors.
+
 ## 5.2.0 - Dec 22, 2026: mailbox
 **Plan:** one press collects the mail; choose the kinds; keep bag slots free; count sales in Results and Savings; stop safely in every bad case.
 

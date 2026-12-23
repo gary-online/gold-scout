@@ -1,10 +1,11 @@
 import math,random
 from PIL import Image,ImageDraw,ImageFilter,ImageChops
 import numpy as np
-OUT='/home/claude/GoldScout/Art/'
+# Usage: cd tools/art && npm install && node icons.js && python3 art.py  (needs Pillow and numpy)
+OUT='../../src/Art/'
 import os; os.makedirs(OUT,exist_ok=True)
 random.seed(7); np.random.seed(7)
-def save(im,n): im.convert('RGBA').save(OUT+n+'.tga'); im.save('/home/claude/art/'+n+'.png')
+def save(im,n): im.convert('RGBA').save(OUT+n+'.tga')
 # rounded fill and rounded line, cut into nine pieces by the addon
 S=8
 def rr(line):

@@ -3,3 +3,7 @@ __pycache__/
 *.tmp
 # Prices the app writes for your own game; never commit them
 addon/GoldScout/Plan.lua.tmp
+
+tools/art/node_modules/
+tools/art/png/
+__pycache__/

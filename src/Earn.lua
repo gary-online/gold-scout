@@ -159,6 +159,7 @@ ns.SETTINGS = {
     { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
     { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
     { "mail", "Open at the mailbox", "Opens the Mailbox page when you use a mailbox", 0, 1, 1, "onoff" },
+    { "tsm", "GoldScout instead of TSM", "TradeSkillMaster's auction and mail windows stay closed. Needs /reload", 0, 1, 1, "onoff" },
     { "scale", "Window scale", "100% fits your screen by itself. Change it for bigger or smaller text", 0.7, 1.5, 0.05, "%" },
 }
 function ns.SettingText(i)
@@ -178,6 +179,7 @@ function ns.ChangeSetting(i, dir)
     local v = ns.db.set[s[1]] + dir * s[6]
     if s[7] == "%" then v = floor(v * 100 + 0.5) / 100 end
     ns.db.set[s[1]] = max(s[4], math.min(s[5], v))
+    if s[1] == "tsm" then S.message = "Type /reload now. TradeSkillMaster reads this only when the game loads." end
     ns.Refresh()
 end
 function ns.Settings()

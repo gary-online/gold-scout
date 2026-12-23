@@ -1236,7 +1236,7 @@ local HELP = {
         "Scroll the mouse wheel on a row to change how many you want. Right-click a row to remove it.",
         "GoldScout never pays more than 1.5 times an item's usual price. Click a row marked 'over your max' to buy it anyway.",
         "Import reads Auctionator's shopping lists and TSM's groups." },
-    settings = { "Settings", "Press - or + to change a setting.", "Window scale: 100% fits your screen at any resolution. Drag the bottom right corner to show more rows.", "Hold below normal: Off means items always post right away.",
+    settings = { "Settings", "Press - or + to change a setting.", "GoldScout instead of TSM: TradeSkillMaster's auction and mail windows stay closed. Its prices and history keep working.", "Window scale: 100% fits your screen at any resolution. Drag the bottom right corner to show more rows.", "Hold below normal: Off means items always post right away.",
         "Sell at a loss after: Never means GoldScout never sells under what you paid." },
 }
 local GENERAL = { "Every page", "Keep the GoldScout app open on your PC for fresh prices.", "Update prices loads the newest prices; Scan reads the whole auction house (once per 15 min).",
@@ -1373,6 +1373,10 @@ end
 
 local function wheel(self, d)
     if self.index and S.mode == "shop" and not S.found then return ns.ShopWant(self.index, d > 0 and 1 or -1) end
+    if S.mode == "settings" then
+        S.setScroll = max(0, min((S.setScroll or 0) - d, #f.sets - f.setFit))
+        return ns.Refresh()
+    end
     S.scroll = max(0, min((S.scroll or 0) - d * 2, max(0, #ns.List() - (f.fit or 1))))
     ns.Refresh()
 end
@@ -2029,7 +2033,15 @@ function ns.Refresh()
     f.timer:SetShown(earn)
     f.timer.text:SetText(ns.db.farming and "Stop timer" or "Start timer")
     mark(f.timer, true)
-    for i, r in ipairs(f.sets) do r:SetShown(settings); r.value:SetText(ns.SettingText(i)) end
+    f.setFit = max(1, floor((h - TOP - FOOT - HEAD) / 27))
+    local first = settings and max(0, min(S.setScroll or 0, #f.sets - f.setFit)) or 0
+    for i, r in ipairs(f.sets) do
+        r:SetShown(settings and i > first and i <= first + f.setFit)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -(i - 1 - first) * 27)
+        r:SetPoint("TOPRIGHT", 0, -(i - 1 - first) * 27)
+        r.value:SetText(ns.SettingText(i))
+    end
     if settings or (S.mode == "market" or S.mode == "enchant" or saving) and S.message ~= "" then f.foot:SetText(S.message) end
     local text = LABEL[S.state]
     if S.state == "ready" and o then

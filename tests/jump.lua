@@ -1,0 +1,10 @@
+local ns={}; assert(loadfile("../src/Market.lua"))("x",ns); local M=ns.Rules
+assert(M.sellPrice(12000,4390,nil,100,.05)==12000, "follows a real jump")
+assert(M.sellPrice(9999999,4390,nil,100,.05)==21950, "silly price capped at 5x")
+assert(M.sellPrice(1000,4390,nil,100,.05)==1000, "farmed goods: live price, no hold by default")
+assert(not M.sellPrice(1000,4390,nil,100,.05,0.7), "hold works when you turn it on")
+assert(M.sellPrice(104,nil,100,1,.05)==106, "never under break-even")
+assert(M.sellPrice(104,nil,100,1,.05,0,true)==104, "post anyway goes under break-even")
+assert(M.sellPrice(10,1000,500,50,.05,0,true)==53, "never under vendor")
+assert(M.realLowest({{1,1},{55,500}},389)==55 and M.realLowest({{40,500},{55,500}},389)==40 and M.realLowest({{30,40},{100,10}},10)==30, "troll filter")
+print("price jump ok")
