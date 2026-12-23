@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="GOLDSCOUT_PRESS" category="BINDING_HEADER_GOLDSCOUT">
+		GoldScout_Press()
+	</Binding>
+	<Binding name="GOLDSCOUT_SKIP" category="BINDING_HEADER_GOLDSCOUT">
+		GoldScout_Skip()
+	</Binding>
+</Bindings>
