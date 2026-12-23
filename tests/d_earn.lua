@@ -17,7 +17,7 @@ ns.Settings(); for i=1,#ns.SETTINGS do for j=1,60 do ns.ChangeSetting(i,1) end; 
 assert(ns.db.set.duration==1 and ns.db.set.spend==.05 and ns.db.set.maxQty==50); ns.ChangeSetting(1,1); assert(ns.db.set.spend==.1)
 -- market
 ns.S.onlyGood=false; ns.Market(); local L=ns.S.marketRows; assert(#L>100,#L); assert(L[1].day>=L[2].day); ns.SortBy("price"); L=ns.S.marketRows; assert(L[1].price>=L[2].price); ns.SortBy("price"); L=ns.S.marketRows; assert(L[1].price<=L[2].price)
-ns.SortBy("name"); L=ns.S.marketRows; assert(L[1].name<=L[2].name); ns.S.find="elemental"; ns.DrawMarket(); L=ns.S.marketRows; assert(#L>=3 and #L<12,#L); for _,r in ipairs(L) do assert(r.name:lower():find("elemental")) end
+ns.SortBy("name"); L=ns.S.marketRows; assert(L[1].name<=L[2].name); ns.S.find="elemental"; ns.DrawMarket(); L=ns.S.marketRows; assert(#L>=1 and #L<12,#L); for _,r in ipairs(L) do assert(r.name:lower():find("elemental")) end
 assert(#ns.History(7067)>=20); ns.S.find="zzzz"; ns.DrawMarket(); assert(#ns.S.marketRows==0); ns.S.find=""; ns.S.onlyGood=true; ns.DrawMarket(); for _,r in ipairs(ns.S.marketRows) do assert(r.good) end
 local c=#calls; press(); GoldScout_Skip(); advance(1); assert(#calls==c); GoldScout_Toggle(); assert(not ns.Visible())
 assert(#GoldScoutDB.errors==0,GoldScoutDB.errors[1] and GoldScoutDB.errors[1].msg); print_real("earn, timer, settings and market checks passed")

@@ -44,9 +44,10 @@ ns.EnchExample(); ok(ns.EnchPopupShown() or not o.popup, "example popup")
 o.popup, o.pay = true, "ask"
 ns.EnchHear("LF fiery", "Abe Lincoln"); ok(ns.EnchPopupShown(), "popup shows"); ns.EnchPopup(2); ns.EnchPopup(1)
 for _, b in ipairs(buttons) do if b.text and b.text.txt == ">" and b.scripts.OnClick then b.scripts.OnClick(b) end end
-for _, b in ipairs(buttons) do if b.text and b.text.txt == "Ignore" then b.scripts.OnClick(b); b.scripts.OnClick(b) end end
+for _, b in ipairs(buttons) do if b.text and b.text.txt == "Close" and #ns.S.requests > 0 then b.scripts.OnClick(b); if #ns.S.requests > 0 then b.scripts.OnClick(b) end end end
 ok(#ns.S.requests == 0 and not ns.EnchPopupShown(), "ignoring all closes the popup: " .. #ns.S.requests)
 advance(70)
 for _, tab in ipairs({ "buy", "today" }) do ns.S.tab = tab; if tab == "buy" then ns.BuildBuy() else ns.Today() end end
+GoldScoutDB.ench.text = "  "; ok(ns.EnchText({ who = "Abe", list = {} }):find("Abe"), "an empty whisper becomes the normal one")
 ok(#GoldScoutDB.errors == 0, "no errors: " .. tostring(GoldScoutDB.errors[1] and GoldScoutDB.errors[1].msg .. GoldScoutDB.errors[1].stack))
 print_real(n .. " enchant tab checks passed")

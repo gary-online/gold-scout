@@ -1248,7 +1248,10 @@ function E.PLAYER_LOGIN()
     end
 end
 
-function E.PLAYER_LOGOUT() if db and market then db.gold = GetMoney() end end
+function E.PLAYER_LOGOUT()
+    local gold = GetMoney()
+    if db and market and gold > 0 then db.gold = gold end -- the game can already say 0 here
+end
 
 function E.AUCTION_HOUSE_SHOW()
     openMarket()
@@ -2466,6 +2469,7 @@ S.requests = {}
 function ns.EnchOpt()
     db.ench = db.ench or {}
     for k, v in pairs(OPT) do if db.ench[k] == nil then db.ench[k] = v end end
+    if not tostring(db.ench.text):find("%S") then db.ench.text = OPT.text end -- never an empty whisper
     return db.ench
 end
 local opt = ns.EnchOpt

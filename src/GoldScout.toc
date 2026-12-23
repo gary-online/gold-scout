@@ -2,7 +2,7 @@
 ## Title: |cffe8b94aGoldScout|r
 ## Notes: A short list of underpriced trade goods. One key press buys or posts one item. Data by Umbral Market (umbralmarket.com/forever).
 ## Author: Gary & Claude
-## Version: 5.2.1
+## Version: 5.2.2
 ## AddonCompartmentFunc: GoldScout_Toggle
 ## SavedVariables: GoldScoutDB
 

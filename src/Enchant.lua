@@ -23,6 +23,7 @@ S.requests = {}
 function ns.EnchOpt()
     db.ench = db.ench or {}
     for k, v in pairs(OPT) do if db.ench[k] == nil then db.ench[k] = v end end
+    if not tostring(db.ench.text):find("%S") then db.ench.text = OPT.text end -- never an empty whisper
     return db.ench
 end
 local opt = ns.EnchOpt

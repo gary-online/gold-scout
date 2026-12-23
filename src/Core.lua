@@ -1248,7 +1248,10 @@ function E.PLAYER_LOGIN()
     end
 end
 
-function E.PLAYER_LOGOUT() if db and market then db.gold = GetMoney() end end
+function E.PLAYER_LOGOUT()
+    local gold = GetMoney()
+    if db and market and gold > 0 then db.gold = gold end -- the game can already say 0 here
+end
 
 function E.AUCTION_HOUSE_SHOW()
     openMarket()

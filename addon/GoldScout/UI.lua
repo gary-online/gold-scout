@@ -305,7 +305,7 @@ local function textOf(list, v) for _, x in ipairs(list) do if x[1] == v then ret
 
 -- left and right column: label, setting, kind, help
 local GRID = {
-    { { "Watch chat", "on", "flip", "The main switch for enchant requests." }, { "Popup", "popup", "flip", "A small window with Reply and Ignore." } },
+    { { "Watch chat", "on", "flip", "The main switch for enchant requests." }, { "Popup", "popup", "flip", "A small window with Reply and Close." } },
     { { "Payment", "pay", "pay", "What the whisper says about money. Click to change." }, { "Sound", "sound", "flip", "A short sound for each request." } },
     { { "Your fee", "fee", "fee", "Used by 'Your fee' and 'Materials + fee'." }, { "Line in chat", "line", "flip", "A GoldScout line only you can see." } },
     { { "Alert me for", "which", "which", "Which requests cause an alert. Click to change." }, { "Quiet in combat", "quietCombat", "flip", "The request is shown after the fight." } },
@@ -425,6 +425,7 @@ function ns.BuildEnchantTab(parent)
         if typed then ns.EnchOpt().text = self:GetText() or "" end -- only what you type; the game also reports its own changes
         ns.DrawPreview()
     end)
+    t.edit:SetScript("OnEditFocusLost", ns.guard(function() ns.DrawEnchant() end)) -- an empty box gets GoldScout's text back
     holder:SetPoint("TOPLEFT", 0, y - 26)
     holder:SetPoint("TOPRIGHT", 0, y - 26)
     t.preview = ui.label(t, "GameFontHighlightSmall")
@@ -515,9 +516,10 @@ local function buildPopup()
     ui.box(pop, 0.09, 0.085, 0.075)
     pop.title = ui.label(pop, "GameFontNormal")
     pop.title:SetPoint("TOPLEFT", 12, -10)
+    pop.title:SetPoint("TOPRIGHT", -38, -10)
     pop.what = ui.label(pop, "GameFontHighlight")
     pop.what:SetPoint("TOPLEFT", 12, -30)
-    pop.what:SetWidth(326)
+    pop.what:SetWidth(300)
     pop.said = ui.label(pop, "GameFontDisableSmall")
     pop.said:SetPoint("TOPLEFT", 12, -50)
     pop.said:SetWidth(326)
@@ -533,19 +535,24 @@ local function buildPopup()
     pop.reply = ui.button(pop, "Reply", 104, 30, function() ns.EnchReply(S.requests[pop.i], pop.typed); pop:Hide() end)
     pop.reply:SetPoint("BOTTOMLEFT", 10, 10)
     tip(pop.reply, "Reply", "Puts your whisper in the chat box. Read it, then press Enter to send it.")
-    pop.ignore = ui.button(pop, "Ignore", 70, 30, function()
+    local function dismiss()
         table.remove(S.requests, pop.i)
         local left = min(pop.i, #S.requests)
         if S.requests[left] and not S.requests[left].replied then ns.EnchPopup(left) else pop:Hide() end
         ns.DrawEnchant()
-    end)
-    pop.ignore:SetPoint("LEFT", pop.reply, "RIGHT", 6, 0)
+    end
+    pop.close = ui.button(pop, "Close", 70, 30, dismiss)
+    pop.close:SetPoint("LEFT", pop.reply, "RIGHT", 6, 0)
+    tip(pop.close, "Close", "Removes this request. If more are waiting, the next one is shown. Nobody is put on your ignore list.")
+    local x = ui.button(pop, "", 24, 24, dismiss, "close")
+    x:SetPoint("TOPRIGHT", -8, -8)
+    tip(x, "Close", "Same as the Close button.")
     pop.next = ui.button(pop, ">", 28, 30, function() ns.EnchPopup(pop.i % #S.requests + 1) end)
     pop.next:SetPoint("BOTTOMRIGHT", -10, 10)
     pop.prev = ui.button(pop, "<", 28, 30, function() ns.EnchPopup((pop.i - 2) % #S.requests + 1) end)
     pop.prev:SetPoint("RIGHT", pop.next, "LEFT", -4, 0)
     pop.priceBox, pop.price = field(pop, 78, "gold", 8, function(self) pop.typed = floor((tonumber(self:GetText()) or 0) * 10000 + 0.5) end)
-    pop.priceBox:SetPoint("LEFT", pop.ignore, "RIGHT", 6, 0)
+    pop.priceBox:SetPoint("LEFT", pop.close, "RIGHT", 6, 0)
 end
 
 function ns.EnchPopup(i)

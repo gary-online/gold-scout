@@ -2,14 +2,25 @@
 
 Newest first. "In game" means a player checked it in WoW Forever. "Simulator" means only the automatic tests ran.
 
+## 5.2.2 - Dec 22, 2026: first check in the game
+**Confirmed in game:** 5.x loads without new errors. GoldScout read the player's enchants (51 known). A real chat line ("LF enchanter") gave a popup.
+
+| Change | State |
+|---|---|
+| Popup: an X at the top right, and "Ignore" is now "Close" | Simulator. "Ignore" sounded like the game's ignore list |
+| An empty saved whisper goes back to the normal text | Simulator |
+| Gold is no longer saved as 0 on logout | Simulator |
+
+**Bugs found in the saved data of that session**
+- The saved whisper was empty, so Reply would have opened a blank whisper. Cause not known: cleared by hand, or by the game. An empty text is now never used.
+- The game can say the player has 0 gold while logging out.
+
 ## 5.2.1 - Dec 22, 2026: GoldScout instead of TSM
 | Part | State |
 |---|---|
 | Setting "GoldScout instead of TSM" (off by default) | Simulator. Sets TradeSkillMaster's own switch between its windows and the game's, for the auction house and mail only, and puts it back when turned off |
 | Settings list scrolls when the window is small | Simulator |
 | Tests are now in `tests/`, with made-up prices | They run on every upload |
-
-**Found while checking:** the game had not loaded 5.0 or later at the last saved session, so nothing from 5.0 on is confirmed in game yet. That session, on an older version, had no new errors.
 
 ## 5.2.0 - Dec 22, 2026: mailbox
 **Plan:** one press collects the mail; choose the kinds; keep bag slots free; count sales in Results and Savings; stop safely in every bad case.
