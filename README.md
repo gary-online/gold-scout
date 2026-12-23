@@ -36,6 +36,7 @@ disenchant values, and the best thing to do with the item.
 
 ### 2. The desktop app (for fresh prices)
 1. Download **GoldScout.exe** from the newest [release](../../releases). You do not need Python.
+   (No release yet? The first one is coming soon. Until then, use the Python version below.)
 2. Double-click it. The file is not signed, so Windows may show a "protected your PC" warning.
    If you would rather not run it, use the Python version below: it is the same program.
 3. Set **Game folder** to your `_forever_` folder, choose your auction house, and press **Get prices**.
