@@ -24,7 +24,7 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 - [x] Resizable, and scales with the screen
 
 ## Stage 2: mail and money
-- [ ] Savings goals: put gold aside for a goal, see progress, and keep GoldScout from spending it
+- [x] Savings goals: put gold aside for a goal, see progress, and keep GoldScout from spending it
 - [ ] Mailbox "Open all" (one press), with sales counted in Results
 - [ ] Ledger of every sale and purchase; import TSM's purchase and sale history
 - [ ] Gold per hour and a gold goal with time left

@@ -107,15 +107,8 @@ local function stockWorth()
     return sum, n
 end
 
--- Builds the Today list. Works anywhere; with the auction house open the Buy numbers are live.
-function ns.Today()
-    S.mode = "today"
-    S.token, S.state, S.offer = S.token + 1, "idle", nil
-    local rows = {}
-    local guide, complete = steps()
-    if not db.guideDone then
-        if complete then db.guideDone = true else for _, s in ipairs(guide) do rows[#rows + 1] = s end end
-    end
+-- Every way to make gold right now, best first.
+function ns.Moves()
     local moves = {}
     local function move(gold, text, tab, id, tip)
         moves[#moves + 1] = { gold = gold, text = text, tab = tab, id = id, tip = tip }
@@ -170,6 +163,19 @@ function ns.Today()
         move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm page lists goods for your level and professions with today's prices.")
     end
     table.sort(moves, function(a, b) return a.gold > b.gold end)
+    return moves
+end
+
+-- Builds the Today list. Works anywhere; with the auction house open the Buy numbers are live.
+function ns.Today()
+    S.mode = "today"
+    S.token, S.state, S.offer = S.token + 1, "idle", nil
+    local rows = {}
+    local guide, complete = steps()
+    if not db.guideDone then
+        if complete then db.guideDone = true else for _, s in ipairs(guide) do rows[#rows + 1] = s end end
+    end
+    local moves = ns.Moves()
     for _, m in ipairs(moves) do rows[#rows + 1] = m end
     for i, r in ipairs(rows) do r.i = i; r.icon = r.icon or COIN end
     S.today = rows

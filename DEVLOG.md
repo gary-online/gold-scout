@@ -2,6 +2,22 @@
 
 Newest first. "In game" means a player checked it in WoW Forever. "Simulator" means only the automatic tests ran.
 
+## 5.1.0 - Dec 22, 2026: savings goals
+**Plan:** several goals at once; gold goes in by hand, from sales or from income; saved gold is protected; a bar on the screen; a popup when a goal is reached; every choice is an option.
+
+| Part | State |
+|---|---|
+| Goals, put in, take out, order, history, time left | Simulator |
+| Percent of each sale and of all income | Simulator. Mail that is not a sale is not income: it can be gold from your other character |
+| GoldScout never buys with saved gold (or warns, or only tracks) | Simulator: checked on deals, shopping lists, flips and single items |
+| Gold of several characters | Simulator. Each character must log in once |
+| Bar on the screen, minimap button, popup, guild message | Simulator. GoldScout never sends the message itself |
+
+**What went wrong while building it**
+- Two-word character names lost the second word in the savings code. The tests caught it.
+
+**Known limits:** saved gold is a record, not a lock. The game does not let an addon stop you from spending it. Auction deposits can still use saved gold.
+
 ## 5.0.0 - Dec 22, 2026: new window
 **Plan:** our own artwork, big icon tabs, a side menu, item cards, resizable, scales with the screen; keep every old function; test; draw every page and look at it; install.
 

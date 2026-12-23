@@ -126,7 +126,9 @@ local function stockCost()
     for _, p in pairs(market.owned) do sum = sum + p.cost end
     return sum
 end
-local function budget() return Market.budget(GetMoney(), stockCost(), db.set.spend, db.set.stock) end
+-- The gold GoldScout may buy with: what you carry, minus your saved gold.
+local function purse() return ns.Purse and ns.Purse() or GetMoney() end
+local function budget() return Market.budget(purse(), stockCost(), db.set.spend, db.set.stock) end
 
 -- Herbs, ore, cloth and so on: goods of one type often crash together.
 local function kindOf(id)
@@ -140,7 +142,7 @@ local function room(id)
     for other, p in pairs(market.owned) do
         if p.qty > 0 and kindOf(other) == k then used = used + p.cost end
     end
-    return max(0, floor((GetMoney() + stockCost()) * db.set.kind - used))
+    return max(0, floor((purse() + stockCost()) * db.set.kind - used))
 end
 
 -- Learn from results: what GoldScout bought and then sold, minus what it paid and the deposits.
@@ -411,6 +413,7 @@ function ns.EmptyReason()
     if not data then return ns.dataNote end
     if (S.buyFilter or "all") ~= "all" then return "No deals of this kind right now. Press All deals to see the rest." end
     if budget() < 1 then
+        if purse() < GetMoney() and Market.budget(GetMoney(), stockCost(), db.set.spend, db.set.stock) >= 1 then return "The rest of your gold is saved, so GoldScout does not buy with it. See Savings." end
         if stockCost() == 0 then return "You need more gold before you can buy. You can still sell." end
         return "You hold enough unsold stock. Sell some before buying more."
     end
@@ -654,18 +657,18 @@ function ns.Amount(up)
         for _, n in ipairs(STEPS) do if n < o.qty then want = n end end
     end
     if S.mode == "buy" and o.flip == "vendor" then
-        local qty, total = Market.take(o.tiers, o.maxUnit, GetMoney(), want)
+        local qty, total = Market.take(o.tiers, o.maxUnit, purse(), want)
         if qty == 0 then return end
         o.qty, o.total, o.worth = qty, total, o.each * qty
         o.profit = o.worth - total
         row.total, row.profit = total, o.profit
     elseif o.shop then
-        local qty, total = Market.take(o.tiers, not row.force and row.maxUnit or 10 ^ 9, GetMoney(), want)
+        local qty, total = Market.take(o.tiers, not row.force and row.maxUnit or 10 ^ 9, purse(), want)
         if qty == 0 then return end
         o.qty, o.total = qty, total
         row.total = total
     elseif S.mode == "buy" then
-        local qty, total = Market.take(o.tiers, row.maxUnit, GetMoney(), want)
+        local qty, total = Market.take(o.tiers, row.maxUnit, purse(), want)
         if qty == 0 then return end
         o.qty, o.total, o.dep = qty, total, deposit(o.id, qty)
         o.profit = offerProfit(o.id, qty, total, row.normal, o.dep)
@@ -756,7 +759,7 @@ local function makeOffer()
     if S.mode == "shop" then
         -- Your own shopping: buy what is still missing, never over the most you pay for one.
         local cap = not row.force and row.maxUnit or 10 ^ 9
-        local qty, total = Market.take(tiers, cap, GetMoney(), row.item and 1 or row.need)
+        local qty, total = Market.take(tiers, cap, purse(), row.item and 1 or row.need)
         if qty == 0 then return moveOn(tiers[1] and "over your max" or "none listed") end
         S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, shop = true, over = row.maxUnit and total / qty > row.maxUnit }
         row.qty, row.total = qty, total
@@ -767,7 +770,7 @@ local function makeOffer()
     if S.mode == "buy" and row.flip == "vendor" then
         -- A stack sold below what a vendor pays: buy every unit under the vendor price.
         local each = floor(row.value / row.qty)
-        local qty, total = Market.take(tiers, each - 1, GetMoney(), 5000)
+        local qty, total = Market.take(tiers, each - 1, purse(), 5000)
         if qty == 0 or each * qty - total < 100 then return moveOn("gone") end
         S.offer = { id = id, qty = qty, most = qty, total = total, flip = row.flip, worth = each * qty, profit = each * qty - total, tiers = tiers, maxUnit = each - 1, each = each }
         row.qty, row.total, row.profit = qty, total, S.offer.profit
@@ -781,7 +784,7 @@ local function makeOffer()
         if tiers[1] and tiers[1][1] < row.normal * Market.CRASH then return moveOn("falling") end
         local space = room(id)
         if space < (tiers[1] and tiers[1][1] or 1) then return moveOn("type full") end
-        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), GetMoney(), space), row.item and 1 or row.maxQty)
+        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), purse(), space), row.item and 1 or row.maxQty)
         if qty == 0 then return moveOn("gone") end
         -- The profit counts one lost deposit, as if the first post does not sell.
         local dep = deposit(id, qty)
@@ -929,7 +932,7 @@ local function pressed()
         return
     end
     if o.auction then
-        if o.total > GetMoney() then return fail("You do not have enough gold for this. Press to check again.") end
+        if o.total > purse() then return fail(o.total <= GetMoney() and "This would use your saved gold, so GoldScout does not buy it." or "You do not have enough gold for this. Press to check again.") end
         o.at = GetTime()
         S.state, S.pending = "buying", o
         watchdog("buying", "No answer about that purchase. Check your mail before buying more. Press to continue.")
@@ -938,7 +941,7 @@ local function pressed()
         return
     end
     if S.mode == "buy" or S.mode == "shop" then
-        if o.total > GetMoney() then return fail("You do not have enough gold for this. Press to check again.") end
+        if o.total > purse() then return fail(o.total <= GetMoney() and "This would use your saved gold, so GoldScout does not buy it." or "You do not have enough gold for this. Press to check again.") end
         o.at = GetTime()
         S.state, S.pending = "quoting", o
         watchdog("quoting", "No answer about that price. Nothing was bought. Press to continue.")
@@ -1021,7 +1024,7 @@ local function itemSearchResults(itemKey)
             local q = 1 -- r.quantity counts identical auctions; one purchase is one item
             local profit = floor(each * q) - r.buyoutAmount
             local need = row.flip == "dust" and max(db.set.minProfit, r.buyoutAmount * 0.3) or 100
-            if profit >= need and r.buyoutAmount <= (row.flip == "dust" and min(budget(), GetMoney()) or GetMoney()) and (not best or profit > best.profit) then
+            if profit >= need and r.buyoutAmount <= (row.flip == "dust" and min(budget(), purse()) or purse()) and (not best or profit > best.profit) then
                 best = { id = row.id, qty = q, most = q, total = r.buyoutAmount, auction = r.auctionID, flip = row.flip, worth = floor(each * q), profit = profit }
             end
         end
@@ -1089,12 +1092,13 @@ local function tookMail(index)
     local kind, item, _, _, _, _, _, _, _, _, count = GetInboxInvoiceInfo(index)
     if secret(subject, gold, days, kind, item, count) then return end
     if kind ~= "seller" or not gold or gold <= 0 or not item then return end
-    local id = market.names[item]
-    if not id then return end
     -- A second click on the same mail before the game answers must not count twice.
     local mark = item .. gold .. tostring(days)
     if mark == lastMail and GetTime() - lastMailAt < 3 then return end
     lastMail, lastMailAt = mark, GetTime()
+    if ns.SavedSale then ns.SavedSale(gold) end
+    local id = market.names[item]
+    if not id then return end
     market.earned = market.earned + gold
     local p, n = market.owned[id], tonumber(count) or 1
     local r = stat(id)

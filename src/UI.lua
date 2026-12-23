@@ -112,12 +112,14 @@ local GROUPS = {
         { "shop", "Shopping", "INV_Misc_Basket_01" }, { "bags", "Bags", "INV_Misc_Bag_08" }, { "market", "Prices", "INV_Misc_Spyglass_03" } } },
     { "crafting", "Crafting", "hammer", { { "craft", "Recipes", "Trade_BlackSmithing" }, { "enchant", "Enchant requests", "Trade_Engraving" } } },
     { "farming", "Farming", "pick", { { "earn", "Farm", "Trade_Herbalism" } } },
+    { "savings", "Savings", "savings", { { "goals", "Goals", "INV_Misc_Coin_06" }, { "saveopt", "Options", "INV_Misc_Gear_01" } } },
 }
 local GROUP_OF, NAME_OF = { settings = "settings" }, { settings = "Settings" }
 for _, g in ipairs(GROUPS) do for _, p in ipairs(g[4]) do GROUP_OF[p[1]], NAME_OF[p[1]] = g[1], p[2] end end
 
 -- Built-in instructions: one line per tab on hover, and the full steps behind the ? button.
 local TAB_TIP = {
+    goals = "Put gold aside for something you want.", saveopt = "What GoldScout does with saved gold, and what it shows.",
     buy = "Deals to buy. Each one is checked at the live price first.",
     sell = "Your items to post, at the live price or your break-even, whichever is higher.",
     posted = "Your auctions: which are undercut, and whether cancelling is worth it.",
@@ -132,6 +134,13 @@ local TAB_TIP = {
     shop = "Shopping lists: search any item, keep lists, buy what is missing.",
 }
 local HELP = {
+    goals = { "Goals", "1. Press New goal. Type a name and how much gold it needs.", "2. Type an amount and press Put in. The gold stays in your bags, but GoldScout does not buy with it.",
+        "3. To save by itself, choose a percent of each sale or of all income. Both start at 0%, which means off.",
+        "Take out makes saved gold free again. Delete removes the goal and frees all its gold.",
+        "GoldScout cannot stop you from spending saved gold yourself. If you do, the top line shows how much is missing.",
+        "Time left is worked out from what you saved in the last 7 days." },
+    saveopt = { "Options", "Never spend: GoldScout does not buy with saved gold. Posting an auction may still use it for the deposit.", "Warn me: GoldScout may buy with it, and tells you before you press.",
+        "Only track: GoldScout shows your goals and nothing else.", "On your screen: a bar or a minimap button. Drag it where you want it." },
     buy = { "Buy", "1. Deals appear here after a Scan or a price update.",
         "|cff7fd6ffVENDOR|r = sold below what a vendor pays: buy it, then sell it to any vendor. No risk.",
         "|cffc89cffDUST|r = worth more disenchanted: buy it, then disenchant it and sell the materials.",
@@ -183,6 +192,7 @@ local OPEN = {
     today = function() ns.Today() end, results = function() ns.Results() end, buy = function() ns.BuildBuy() end, sell = function() ns.BuildSell() end,
     posted = function() ns.BuildPosted() end, shop = function() S.found = nil; ns.Shop() end, bags = function() ns.Bags() end, market = function() ns.Market() end,
     craft = function() ns.Crafts() end, enchant = function() ns.EnchTab() end, earn = function() ns.Earn() end, settings = function() ns.Settings() end,
+    goals = function() ns.GoalsPage() end, saveopt = function() ns.SaveOptions() end,
 }
 local last = {}
 function ns.Open(key)
@@ -729,6 +739,7 @@ local function build()
 
     f.market = ns.BuildMarketTab(f.body, 646)
     f.enchant = ns.BuildEnchantTab(f.body)
+    f.goals, f.saveopt = ns.BuildSavingsTab(f.body)
     local tick = 0
     f:SetScript("OnUpdate", function(_, dt)
         tick = tick + dt
@@ -741,7 +752,7 @@ local function build()
     end)
 end
 
-function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market" or S.mode == "enchant") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
+function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market" or S.mode == "enchant" or S.mode == "goals" or S.mode == "saveopt") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
 
 -- On the Buy page, show only deals whose live price was checked and is still good.
 local HIDE = { gone = true, crowded = true, ["too small"] = true, ["not a trade good"] = true, falling = true, ["type full"] = true, learned = true }
@@ -835,7 +846,8 @@ function ns.Refresh()
     f.tip:SetText(TAB_TIP[S.tab] or "")
     ns.ScanText()
     local age = ns.Age()
-    local work = S.mode ~= "settings" and S.mode ~= "enchant"
+    local saving = S.mode == "goals" or S.mode == "saveopt"
+    local work = S.mode ~= "settings" and S.mode ~= "enchant" and not saving
     f.scan:SetShown(work)
     f.age:SetShown(work)
     local old = age and (age < 120 and age .. " min" or floor(age / 60) .. " h")
@@ -846,7 +858,10 @@ function ns.Refresh()
     -- which page
     local buy, passive, earn, settings = S.mode == "buy", ns.Passive(), S.mode == "earn", S.mode == "settings"
     local shop, found = S.mode == "shop", S.mode == "shop" and S.found ~= nil
-    f.list:SetShown(S.mode ~= "market" and S.mode ~= "enchant")
+    f.list:SetShown(S.mode ~= "market" and S.mode ~= "enchant" and not saving)
+    f.goals:SetShown(S.mode == "goals")
+    f.saveopt:SetShown(S.mode == "saveopt")
+    if S.mode == "goals" then ns.DrawGoals() elseif S.mode == "saveopt" then ns.DrawSaveOptions() end
     f.market:SetShown(S.mode == "market")
     f.enchant:SetShown(S.mode == "enchant")
     if S.mode == "enchant" then ns.DrawEnchant() elseif S.mode == "market" and f.drawnAt ~= w * 10000 + h then f.drawnAt = w * 10000 + h; ns.DrawMarket() end
@@ -898,7 +913,9 @@ function ns.Refresh()
     end
 
     -- message and buttons
-    f.message:SetText(S.message)
+    local o = S.offer
+    local eats = o and not o.cancel and (buy or shop) and ns.SaveOpt().protect == "warn" and ns.FromSaved(o.total) or 0
+    f.message:SetText(S.message .. (eats > 0 and ("  |cffff7b6bThis uses %s of your saved gold.|r"):format(money(eats)) or ""))
     f.note:SetShown(not settings)
     f.note:ClearAllPoints()
     f.note:SetPoint("BOTTOMLEFT", 0, (earn or not passive) and 42 or 0)
@@ -908,8 +925,7 @@ function ns.Refresh()
     f.timer.text:SetText(ns.db.farming and "Stop timer" or "Start timer")
     mark(f.timer, true)
     for i, r in ipairs(f.sets) do r:SetShown(settings); r.value:SetText(ns.SettingText(i)) end
-    if settings or (S.mode == "market" or S.mode == "enchant") and S.message ~= "" then f.foot:SetText(S.message) end
-    local o = S.offer
+    if settings or (S.mode == "market" or S.mode == "enchant" or saving) and S.message ~= "" then f.foot:SetText(S.message) end
     local text = LABEL[S.state]
     if S.state == "ready" and o then
         text = o.cancel and ("Cancel %d (undercut)"):format(o.qty) or (buy or shop) and ("Buy %d for %s"):format(o.qty, money(o.total)) or ("Post %d at %s each"):format(o.qty, money(o.unit))
