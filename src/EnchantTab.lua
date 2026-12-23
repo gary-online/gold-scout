@@ -1,4 +1,4 @@
--- Enchant tab: settings for enchant requests, the whisper editor with an item library, and the popup.
+-- Enchant page: settings for enchant requests, the whisper editor with an item library, and the popup.
 local _, ns = ...
 local S, floor, max, min = ns.S, math.floor, math.max, math.min
 local t, pop
@@ -92,8 +92,8 @@ end
 function ns.BuildEnchantTab(parent)
     local ui = ns.ui
     t = CreateFrame("Frame", nil, parent)
-    t:SetPoint("TOPLEFT", 10, -76)
-    t:SetPoint("BOTTOMRIGHT", -10, 34)
+    t:SetPoint("TOPLEFT", 0, 0)
+    t:SetPoint("BOTTOMRIGHT", 0, 0)
     t.cells = {}
     for i, pair in ipairs(GRID) do
         for k, c in ipairs(pair) do
@@ -136,10 +136,11 @@ function ns.BuildEnchantTab(parent)
         ns.DrawPreview()
     end)
     holder:SetPoint("TOPLEFT", 0, y - 26)
+    holder:SetPoint("TOPRIGHT", 0, y - 26)
     t.preview = ui.label(t, "GameFontHighlightSmall")
     t.preview:SetWordWrap(true)
     t.preview:SetPoint("TOPLEFT", 4, y - 55)
-    t.preview:SetWidth(578)
+    t.preview:SetPoint("TOPRIGHT", -4, y - 55)
     t.preview:SetHeight(38)
     t.preview:SetJustifyV("TOP")
 
@@ -205,10 +206,12 @@ local function buildPopup()
     local ui = ns.ui
     pop = CreateFrame("Frame", nil, UIParent)
     pop:SetSize(350, 168)
-    pop:SetFrameStrata("HIGH")
+    pop:SetFrameStrata("DIALOG") -- above the GoldScout window
     pop:SetClampedToScreen(true)
     local at = ns.db.enchAt
-    if at then pop:SetPoint(at[1], UIParent, at[2], at[3], at[4]) else pop:SetPoint("TOP", UIParent, "TOP", 0, -170) end
+    pop.scaleNow = ns.WindowScale()
+    pop:SetScale(pop.scaleNow)
+    if at then pop:SetPoint(at[1], UIParent, at[2], at[3] / pop.scaleNow, at[4] / pop.scaleNow) else pop:SetPoint("TOP", UIParent, "TOP", 0, -170) end
     pop:EnableMouse(true)
     pop:SetMovable(true)
     pop:RegisterForDrag("LeftButton")
@@ -216,7 +219,8 @@ local function buildPopup()
     pop:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local p, _, rp, x, y = self:GetPoint(1)
-        ns.db.enchAt = { p, rp, x, y }
+        local s = self.scaleNow or 1
+        ns.db.enchAt = { p, rp, x * s, y * s }
     end)
     ui.box(pop, 0.09, 0.085, 0.075)
     pop.title = ui.label(pop, "GameFontNormal")

@@ -158,6 +158,7 @@ ns.SETTINGS = {
     { "exit", "Sell at a loss after", "Unsold bought items then sell at the live price, even at a loss", 0, 7, 1, "days" },
     { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
     { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
+    { "scale", "Window scale", "100% fits your screen by itself. Change it for bigger or smaller text", 0.7, 1.5, 0.05, "%" },
 }
 function ns.SettingText(i)
     local s = ns.SETTINGS[i]
@@ -208,7 +209,7 @@ function ns.Crafts()
     elseif #list == 0 then
         ns.status("No recipe list yet. Open your profession windows once with TSM installed, log out, and let the GoldScout app update prices.")
     else
-        ns.status(("%d recipes you know make a profit at today's prices (after the 5%% cut, before deposits). Hover one for its materials."):format(#S.crafts))
+        ns.status(("Recipes you know that make a profit: %d, at today's prices (after the 5%% cut, before deposits). Hover one for its materials."):format(#S.crafts))
     end
 end
 

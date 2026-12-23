@@ -1,6 +1,6 @@
 -- ---------------------------------------------------------------- shopping lists
--- Lists of goods you want (materials for a craft, food, reagents). The Shop tab checks each item's live
--- price and offers it for one press, like the Buy tab, but for your own use: nothing here counts as stock
+-- Lists of goods you want (materials for a craft, food, reagents). The Shopping page checks each item's live
+-- price and offers it for one press, like the Buy page, but for your own use: nothing here counts as stock
 -- to resell. A search box finds any item on the auction house to add. Auctionator's shopping lists and
 -- TSM's groups can be imported. Merged into Core.lua (build.py), so it reads Core's locals.
 
@@ -134,7 +134,7 @@ function ns.ShopWant(i, dir)
     end
 end
 
--- Builds the Shop tab's rows: what is still missing after counting your bags.
+-- Builds the Shopping page's rows: what is still missing after counting your bags.
 function ns.Shop()
     S.mode = "shop"
     if S.found then

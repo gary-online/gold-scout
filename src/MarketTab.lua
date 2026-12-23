@@ -1,7 +1,7 @@
--- Market tab: every good with steady sales, sortable by clicking a column, with a price chart.
+-- Prices page: every good with steady sales, sortable by clicking a column, with a price chart.
 local _, ns = ...
 local S, floor, max, min = ns.S, math.floor, math.max, math.min
-local ROWS, ROW_H, BARS = 8, 26, 30
+local ROWS, MOST, ROW_H, BARS = 8, 28, 26, 30
 local DAY = 86400
 local t -- the tab's frame
 
@@ -10,6 +10,37 @@ local COLS = {
     { "name", "Item", 8, 176 }, { "price", "Lowest", 186, 80 }, { "profit", "Profit each", 268, 80 },
     { "ret", "Return", 350, 48 }, { "sold", "Sold a day", 400, 62 }, { "day", "Possible", 464, 68 },
 }
+local BASE = 540 -- the width the columns above are for; extra width is shared out
+
+-- Fits rows, columns and bars to the size of the window.
+local function layout()
+    local w, h = t:GetWidth(), t:GetHeight()
+    if type(w) ~= "number" or w < 300 or type(h) ~= "number" or h < 300 or t.w == w and t.h == h then return end
+    t.w, t.h = w, h
+    ROWS = max(4, min(MOST, floor((h - 48 - 140) / ROW_H)))
+    local extra = max(0, w - BASE)
+    local wide = floor(extra * 0.4)                -- for the name
+    local gap = floor((extra - wide) / (#COLS - 1)) -- before each other column
+    for k, c in ipairs(COLS) do
+        local x = k == 1 and c[3] or c[3] + wide + (k - 1) * gap
+        local cw = k == 1 and c[4] + wide or c[4]
+        t.heads[k]:ClearAllPoints()
+        t.heads[k]:SetPoint("TOPLEFT", x - 4, -28)
+        t.heads[k]:SetWidth(cw + 4)
+        for _, r in ipairs(t.rows) do
+            r.cell[k]:ClearAllPoints()
+            r.cell[k]:SetPoint("LEFT", k == 1 and 30 or x, 0)
+            r.cell[k]:SetWidth(k == 1 and cw - 24 or cw)
+        end
+    end
+    local step = (w - 4) / BARS
+    for i, b in ipairs(t.bars) do
+        b:ClearAllPoints()
+        b:SetPoint("BOTTOMLEFT", 2 + (i - 1) * step, 2)
+        b:SetWidth(step)
+        b.fill:SetWidth(step - 2)
+    end
+end
 
 local function rows()
     local data, set, out = ns.Data(), ns.db.set, {}
@@ -96,6 +127,7 @@ end
 
 function ns.DrawMarket()
     if not t then return end
+    layout()
     local list = ns.MarketList()
     S.marketScroll = max(0, min(S.marketScroll or 0, #list - ROWS))
     local key = S.sortKey or "day"
@@ -104,10 +136,10 @@ function ns.DrawMarket()
         t.heads[i].text:SetTextColor(unpack(key == c[1] and ns.ui.GOLD or ns.ui.DIM))
     end
     local live = S.scanned and not S.partial and ns.Data() and S.scanned > ns.Data().time
-    t.note:SetText(("Lowest prices are %d min old. Check the Buy tab before you buy. Bars: daily price. Green line: lowest price."):format(live and floor((GetServerTime() - S.scanned) / 60) or ns.Age() or 0))
+    t.note:SetText(("Lowest prices are %d min old. Check the Buy page before you buy. Bars: daily price. Green line: lowest price."):format(live and floor((GetServerTime() - S.scanned) / 60) or ns.Age() or 0))
     t.good.text:SetText(S.onlyGood and "Showing: good deals" or "Showing: all")
     for i, r in ipairs(t.rows) do
-        local d = list[i + S.marketScroll]
+        local d = i <= ROWS and list[i + S.marketScroll] or nil
         r:SetShown(d ~= nil)
         r.item = d
         if d then
@@ -131,8 +163,8 @@ end
 function ns.BuildMarketTab(parent, W)
     local ui = ns.ui
     t = CreateFrame("Frame", nil, parent)
-    t:SetPoint("TOPLEFT", 10, -72)
-    t:SetPoint("BOTTOMRIGHT", -10, 34)
+    t:SetPoint("TOPLEFT", 0, 0)
+    t:SetPoint("BOTTOMRIGHT", 0, 0)
     local holder = CreateFrame("Frame", nil, t)
     holder:SetSize(250, 24)
     holder:SetPoint("TOPLEFT", 0, 0)
@@ -166,10 +198,11 @@ function ns.BuildMarketTab(parent, W)
         h:SetScript("OnClick", ns.guard(function() ns.SortBy(c[1]) end))
         t.heads[i] = h
     end
-    for i = 1, ROWS do
+    for i = 1, MOST do
         local r = CreateFrame("Button", nil, t)
-        r:SetSize(W - 20, ROW_H - 2)
+        r:SetHeight(ROW_H - 2)
         r:SetPoint("TOPLEFT", 0, -48 - (i - 1) * ROW_H)
+        r:SetPoint("TOPRIGHT", 0, -48 - (i - 1) * ROW_H)
         r.bg = ui.fill(r, "BACKGROUND", 1, 1, 1, 0.03)
         r.bg:SetAllPoints()
         ui.fill(r, "HIGHLIGHT", 1, 0.85, 0.4, 0.08):SetAllPoints()
@@ -206,10 +239,11 @@ function ns.BuildMarketTab(parent, W)
 
     t.title = ui.label(t, "GameFontHighlightSmall")
     t.title:SetPoint("BOTTOMLEFT", 4, 118)
-    t.title:SetWidth(W - 28)
+    t.title:SetPoint("BOTTOMRIGHT", -4, 118)
     t.chart = CreateFrame("Frame", nil, t)
     t.chart:SetPoint("BOTTOMLEFT", 0, 16)
-    t.chart:SetSize(W - 20, 98)
+    t.chart:SetPoint("BOTTOMRIGHT", 0, 16)
+    t.chart:SetHeight(98)
     ui.box(t.chart, 0.05, 0.05, 0.05)
     local step = (W - 24) / BARS
     for i = 1, BARS do

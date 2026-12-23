@@ -7,7 +7,7 @@ local floor, min, max = math.floor, math.min, math.max
 -- Cheapest first. Defined at the top so every search below uses it.
 local SORT = Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
 
-local DEFAULTS = {
+local DEFAULTS = { scale = 1,
     cut = 0.05,        -- auction house cut on a sale
     roi = 0.15,        -- wanted profit, as a share of what you pay
     minProfit = 500,   -- smallest profit worth a press, in copper
@@ -15,7 +15,7 @@ local DEFAULTS = {
     stock = 0.50,      -- most of your wealth to hold as unsold items
     share = 0.25,      -- most units to buy, as a share of what sells in one day
     maxQty = 500,      -- most units to buy of one item
-    auto = 1,          -- 1: look for new deals by itself while the Buy tab is open
+    auto = 1,          -- 1: look for new deals by itself while the Buy page is open
     duration = 2,      -- 1, 2 or 3: the three choices in the sell window
     hold = 0,          -- wait while the price is under this share of normal (0 = never wait, the default)
     kind = 0.25,       -- most of your wealth in one item type, such as herbs or ore
@@ -409,11 +409,12 @@ end
 -- ---------------------------------------------------------------- lists
 function ns.EmptyReason()
     if not data then return ns.dataNote end
+    if (S.buyFilter or "all") ~= "all" then return "No deals of this kind right now. Press All deals to see the rest." end
     if budget() < 1 then
         if stockCost() == 0 then return "You need more gold before you can buy. You can still sell." end
         return "You hold enough unsold stock. Sell some before buying more."
     end
-    if S.scanned then return "Nothing is cheap enough right now." .. (db.set.auto == 1 and " Keep this tab open: it keeps looking." or " Try again later.") end
+    if S.scanned then return "Nothing is cheap enough right now." .. (db.set.auto == 1 and " Keep this page open: it keeps looking." or " Try again later.") end
     return "No deals left in the app's list. Press Scan to look for new ones."
 end
 
@@ -430,7 +431,21 @@ local function away()
     return true
 end
 
+-- The filter buttons on the Buy page. Only matching deals are in the list, so a press never buys something hidden.
+local function matches(row)
+    local k = S.buyFilter or "all"
+    if k == "all" then return true end
+    if k == "vendor" or k == "dust" then return row.flip == k end
+    if k == "flip" then return not row.flip and (row.kind == 1 or row.kind == 2) end
+    return not row.flip and select(6, C_Item.GetItemInfoInstant(row.id)) == 9
+end
+
 local function start(list)
+    if S.mode == "buy" and (S.buyFilter or "all") ~= "all" then
+        local some = {}
+        for _, row in ipairs(list) do if matches(row) then some[#some + 1] = row end end
+        list = some
+    end
     for i, row in ipairs(list) do row.i = i end
     S.token, S.queue, S.index, S.offer, S.state, S.checked = S.token + 1, list, 0, nil, "idle", GetTime()
     if #list > 0 then ns.Next() else status(S.mode == "buy" and ns.EmptyReason() or S.mode == "posted" and ("You have no auctions up right now." .. ns.SoldNote()) or "Nothing to sell yet. Farmed goods with a price show here, and bought items arrive by mail.") end
@@ -483,6 +498,7 @@ function ns.BuildBuy()
         AH.SearchForItemKeys(keys, SORT)
     end
     start(list)
+    if S.asked and S.asked.deals == list then S.asked.deals = S.queue end -- the queue is shorter when a filter is on
     if ns.Alert then ns.Alert(list) end
 end
 
@@ -519,7 +535,7 @@ local function bagItems()
 end
 
 -- Farmed trade goods (herbs, ore, cloth, elementals, gems) with a known price are sold
--- unless marked KEEP in the Bags tab. Other items only when bought with GoldScout or marked.
+-- unless marked KEEP in the Bags page. Other items only when bought with GoldScout or marked.
 local FARMED = { [7] = true, [3] = true }
 local function farmed(id, count)
     if db.keep[id] or not data then return false end
@@ -771,7 +787,7 @@ local function makeOffer()
         local dep = deposit(id, qty)
         S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, dep = dep, profit = offerProfit(id, qty, total, row.normal, dep) }
         if row.kind == 2 and row.convert then
-            -- Converted, not resold as it is: counted with the flips, never put on the Sell tab as stock.
+            -- Converted, not resold as it is: counted with the flips, never put on the Sell page as stock.
             S.offer.flip, S.offer.convert = "convert", row.convert
             S.offer.worth = floor(qty * row.normal * (1 - db.set.cut))
         end
@@ -799,7 +815,7 @@ local function makeOffer()
         local unit, why, low = Market.sellPrice(live, row.normal, row.cost, vendor, db.set.cut, db.set.hold, row.force)
         if not unit then
             row.hold, row.now = low, lowest
-            say(("Holding %s: %s%s. Click it in the Sell tab to post it now."):format(ns.name(id), why, low and (" (your minimum is " .. money(low) .. " each)") or ""))
+            say(("Holding %s: %s%s. Click it in the Sell page to post it now."):format(ns.name(id), why, low and (" (your minimum is " .. money(low) .. " each)") or ""))
             return moveOn("hold")
         end
         unit = price(unit)
@@ -842,7 +858,7 @@ end
 function ns.Select(i)
     if S.state == "quoting" or S.state == "buying" or S.state == "posting" or S.state == "cancelling" then return end
     if not S.queue[i] or scan or ns.Passive() then return end
-    -- Clicking a held item in the Sell tab means: post it anyway.
+    -- Clicking a held item in the Sell page means: post it anyway.
     if S.mode == "sell" and S.queue[i].note == "hold" then S.queue[i].force, S.queue[i].note = true, nil end
     if S.mode == "posted" and S.queue[i].note == "wait" then S.queue[i].force, S.queue[i].note = true, nil end
     -- Clicking a shopping item that is over your max means: show it at the live price anyway.
@@ -870,7 +886,7 @@ function ns.Next()
         for _, r in ipairs(S.queue) do if r.need and r.need > 0 then left = left + 1 end end
         return status(left == 0 and "Shopping list done: you have everything on it. Collect your mail." or ("Checked the whole list. %d item%s could not be bought (see the notes). Scroll on a row to change how many you want."):format(left, left == 1 and "" or "s"))
     end
-    status(S.mode == "buy" and (db.set.auto == 1 and "No more deals right now. Keep this tab open: it keeps looking. Bought items are in your mail." or "List finished. Collect your mail, then open the Sell tab.") or held and "Items marked hold are under your hold setting. Click one to post it now, or set Hold to Off in Settings." or "List finished. Everything that should be posted is posted.")
+    status(S.mode == "buy" and (db.set.auto == 1 and "No more deals right now. Keep this page open: it keeps looking. Bought items are in your mail." or "List finished. Collect your mail, then open the Sell page.") or held and "Items marked hold are under your hold setting. Click one to post it now, or set Hold to Off in Settings." or "List finished. Everything that should be posted is posted.")
 end
 
 -- ---------------------------------------------------------------- the press
@@ -1100,7 +1116,7 @@ local function sellMark(id)
     return market.sell[id]
 end
 
--- Everything in the bags that has a known price. A click marks it for the Sell tab.
+-- Everything in the bags that has a known price. A click marks it for the Sell page.
 function ns.Bags()
     S.mode, S.bags = "bags", {}
     S.token, S.state, S.offer = S.token + 1, "idle", nil
@@ -1118,7 +1134,7 @@ function ns.Bags()
     table.sort(S.bags, function(a, b) if a.worth ~= b.worth then return a.worth > b.worth end return a.id < b.id end)
     if not data then return status(ns.dataNote) end
     status(#S.bags == 0 and "Nothing in your bags has a known auction price."
-        or ("SELL items show on the Sell tab. Click an item to switch between SELL and KEEP. Usual value of everything here: %s."):format(money(total)))
+        or ("SELL items show on the Sell page. Click an item to switch between SELL and KEEP. Usual value of everything here: %s."):format(money(total)))
 end
 
 -- One click switches between SELL and KEEP. KEEP wins over everything.
@@ -1135,7 +1151,7 @@ function ns.ToggleSell(i)
     market.names[ns.name(id)] = id
     row.keep = db.keep[id]
     row.sell = not row.keep
-    status(ns.name(id) .. (row.sell and " will be sold. Open the Sell tab to post it." or " is marked KEEP and stays in your bags."))
+    status(ns.name(id) .. (row.sell and " will be sold. Open the Sell page to post it." or " is marked KEEP and stays in your bags."))
 end
 
 -- ---------------------------------------------------------------- results
@@ -1251,7 +1267,7 @@ function E.REPLICATE_ITEM_LIST_UPDATE()
     end
 end
 
-local ownedPrices -- defined with the Posted tab below
+local ownedPrices -- defined with the Posted page below
 
 -- ---------------------------------------------------------------- live watch
 -- Reads the lowest price of many goods with one question, round after round.
@@ -1529,9 +1545,9 @@ function GoldScout_Toggle()
     if ns.Visible() then return ns.Hide() end
     if not S.open then
         openMarket()
-        S.tab = "earn"
+        if S.tab == nil or S.tab == "buy" or S.tab == "sell" or S.tab == "posted" then S.tab = "today" end -- those three need the auction house
         ns.Show()
-        ns.Earn()
+        ns.Open(S.tab)
     else
         ns.Show()
     end
@@ -1556,7 +1572,7 @@ SlashCmdList.GOLDSCOUT = guard(function(msg)
     elseif cmd == "sell" then
         local id = tonumber(rest:match("item:(%d+)") or rest)
         if not id then return say("Type /gs sell, a space, then Shift-click an item in your bags.") end
-        say(ns.name(id) .. (sellMark(id) and " will be offered on the Sell tab. ALL of it in your bags can be posted." or " is off the sell list."))
+        say(ns.name(id) .. (sellMark(id) and " will be offered on the Sell page. ALL of it in your bags can be posted." or " is off the sell list."))
     elseif cmd == "forget" then
         local id = tonumber(rest:match("item:(%d+)") or rest)
         if not id or not market.owned[id] then return say("Type /gs forget, a space, then Shift-click an item you bought with GoldScout and used or gave away.") end
@@ -1749,6 +1765,7 @@ ns.SETTINGS = {
     { "exit", "Sell at a loss after", "Unsold bought items then sell at the live price, even at a loss", 0, 7, 1, "days" },
     { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
     { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
+    { "scale", "Window scale", "100% fits your screen by itself. Change it for bigger or smaller text", 0.7, 1.5, 0.05, "%" },
 }
 function ns.SettingText(i)
     local s = ns.SETTINGS[i]
@@ -1799,7 +1816,7 @@ function ns.Crafts()
     elseif #list == 0 then
         ns.status("No recipe list yet. Open your profession windows once with TSM installed, log out, and let the GoldScout app update prices.")
     else
-        ns.status(("%d recipes you know make a profit at today's prices (after the 5%% cut, before deposits). Hover one for its materials."):format(#S.crafts))
+        ns.status(("Recipes you know that make a profit: %d, at today's prices (after the 5%% cut, before deposits). Hover one for its materials."):format(#S.crafts))
     end
 end
 
@@ -1989,8 +2006,8 @@ end
 end
 do
 -- ---------------------------------------------------------------- shopping lists
--- Lists of goods you want (materials for a craft, food, reagents). The Shop tab checks each item's live
--- price and offers it for one press, like the Buy tab, but for your own use: nothing here counts as stock
+-- Lists of goods you want (materials for a craft, food, reagents). The Shopping page checks each item's live
+-- price and offers it for one press, like the Buy page, but for your own use: nothing here counts as stock
 -- to resell. A search box finds any item on the auction house to add. Auctionator's shopping lists and
 -- TSM's groups can be imported. Merged into Core.lua (build.py), so it reads Core's locals.
 
@@ -2124,7 +2141,7 @@ function ns.ShopWant(i, dir)
     end
 end
 
--- Builds the Shop tab's rows: what is still missing after counting your bags.
+-- Builds the Shopping page's rows: what is still missing after counting your bags.
 function ns.Shop()
     S.mode = "shop"
     if S.found then
@@ -2227,7 +2244,7 @@ end
 end
 do
 -- ---------------------------------------------------------------- today
--- The Today tab: first steps for a new user, then every way GoldScout sees to make gold right now,
+-- The Today page: first steps for a new user, then every way GoldScout sees to make gold right now,
 -- best first. Clicking a line opens the tab that does it. Also: why a deal is a deal, and an alert when
 -- a strong one appears. Merged into Core.lua (build.py), so it reads Core's locals.
 
@@ -2244,9 +2261,9 @@ local function steps()
     g.scan = g.scan or g.buy -- the app's deals can be bought without a scan
     local list = {
         { "prices", "Load prices: start the GoldScout app, press Get prices, then type /reload here", nil },
-        { "scan", "Open the auction house and press Scan (top right)", nil },
-        { "buy", "Buy your first deal: open the Buy tab and press the big button", "buy" },
-        { "sale", "Sell it: collect your mail, open the Sell tab and press the big button", "sell" },
+        { "scan", "Scan: open the auction house and press Scan at the top right", nil },
+        { "buy", "Buy your first deal: open the Buy page and press the big button", "buy" },
+        { "sale", "Sell it: collect your mail, open the Sell page and press the big button", "sell" },
     }
     local out, open = {}, false
     for i, s in ipairs(list) do
@@ -2318,7 +2335,7 @@ function ns.Alert(list)
     end
     if not best then return end
     if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master") end
-    say(("deal: %s, about +%s. Open the Buy tab."):format(ns.name(best.id), money(best.profit)))
+    say(("deal: %s, about +%s. Open the Buy page."):format(ns.name(best.id), money(best.profit)))
     S.alertAt = GetTime()
 end
 
@@ -2389,13 +2406,13 @@ function ns.Today()
     end
     local posted = 0
     for _, own in pairs(market.owned or {}) do if (own.posted or 0) > 0 then posted = posted + 1 end end
-    if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted tab says when cancelling is worth losing the deposit.") end
+    if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted page says when cancelling is worth losing the deposit.") end
     local zone, hour
     for z, v in pairs(db.farms or {}) do if not hour or v.hour > hour then zone, hour = z, v.hour end end
     if zone then
-        move(floor(hour), ("Farm in %s: you measured about %s an hour there"):format(zone, money(floor(hour))), "earn", nil, "Measured with the farm timer on the Farm tab.")
+        move(floor(hour), ("Farm in %s: you measured about %s an hour there"):format(zone, money(floor(hour))), "earn", nil, "Measured with the farm timer on the Farm page.")
     else
-        move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm tab lists goods for your level and professions with today's prices.")
+        move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm page lists goods for your level and professions with today's prices.")
     end
     table.sort(moves, function(a, b) return a.gold > b.gold end)
     for _, m in ipairs(moves) do rows[#rows + 1] = m end
@@ -2403,8 +2420,8 @@ function ns.Today()
     S.today = rows
     local age = data and floor((GetServerTime() - data.time) / 60)
     status(not data and (ns.dataNote or "No prices yet. Start the GoldScout app and press Get prices, then type /reload.")
-        or not db.guideDone and "New here? Do the numbered steps from the top. Click a line to go to its tab."
-        or ("Today's ways to make gold, best first (prices %s old). Click a line to go there."):format(age < 120 and age .. " min" or floor(age / 60) .. " h"))
+        or not db.guideDone and "New here? Do the numbered steps from the top. Click Open to go to its page."
+        or ("Today's ways to make gold, best first (prices %s old). Click Open to go there."):format(age < 120 and age .. " min" or floor(age / 60) .. " h"))
     if ns.Refresh then ns.Refresh() end
 end
 end

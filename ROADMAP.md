@@ -19,6 +19,10 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 ## Enchanting customers (4.2, waiting for a check in the real game)
 - [x] Alerts for enchant requests in chat, with your own whisper text
 
+## New window (5.0, waiting for a check in the real game)
+- [x] Own artwork, icon tabs, side menu, item cards
+- [x] Resizable, and scales with the screen
+
 ## Stage 2: mail and money
 - [ ] Savings goals: put gold aside for a goal, see progress, and keep GoldScout from spending it
 - [ ] Mailbox "Open all" (one press), with sales counted in Results

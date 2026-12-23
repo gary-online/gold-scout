@@ -2,6 +2,26 @@
 
 Newest first. "In game" means a player checked it in WoW Forever. "Simulator" means only the automatic tests ran.
 
+## 5.0.0 - Dec 22, 2026: new window
+**Plan:** our own artwork, big icon tabs, a side menu, item cards, resizable, scales with the screen; keep every old function; test; draw every page and look at it; install.
+
+| Part | State |
+|---|---|
+| Header, logo, icons and rounded frames | Drawn from the real files outside the game. Needs a look in game |
+| Tabs, side menu, all 12 pages | Simulator |
+| Item cards with real icons and quality colors | Simulator |
+| Filter buttons on Buy (Flips, Recipes, Vendor, Disenchant) | Simulator. A hidden deal is never in the buying list |
+| Drag the corner to resize; place and size are remembered | Simulator: nothing sticks out at the smallest, normal and largest size |
+| Same share of the screen at any resolution or UI scale | Simulator: 768, 1080, 1440 and 2160 high |
+| Savings tab | Not built yet. Next |
+
+**What went wrong while building it**
+- The first filter version broke the live price check of the whole list. The tests caught it.
+- The help stopped opening on the first use. The tests caught it.
+- Cards were first tied to a middle point of the list, which the game could have used to change their height. Every line now uses the same edge.
+
+**New picture files need one full restart of the game.** Later updates need only /reload, unless pictures are added.
+
 ## 4.2.0 - Dec 22, 2026: enchant requests
 **Plan:** learn known enchants, watch chat, match, alert, prepare a whisper, test, install, check in game.
 

@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------- today
--- The Today tab: first steps for a new user, then every way GoldScout sees to make gold right now,
+-- The Today page: first steps for a new user, then every way GoldScout sees to make gold right now,
 -- best first. Clicking a line opens the tab that does it. Also: why a deal is a deal, and an alert when
 -- a strong one appears. Merged into Core.lua (build.py), so it reads Core's locals.
 
@@ -16,9 +16,9 @@ local function steps()
     g.scan = g.scan or g.buy -- the app's deals can be bought without a scan
     local list = {
         { "prices", "Load prices: start the GoldScout app, press Get prices, then type /reload here", nil },
-        { "scan", "Open the auction house and press Scan (top right)", nil },
-        { "buy", "Buy your first deal: open the Buy tab and press the big button", "buy" },
-        { "sale", "Sell it: collect your mail, open the Sell tab and press the big button", "sell" },
+        { "scan", "Scan: open the auction house and press Scan at the top right", nil },
+        { "buy", "Buy your first deal: open the Buy page and press the big button", "buy" },
+        { "sale", "Sell it: collect your mail, open the Sell page and press the big button", "sell" },
     }
     local out, open = {}, false
     for i, s in ipairs(list) do
@@ -90,7 +90,7 @@ function ns.Alert(list)
     end
     if not best then return end
     if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master") end
-    say(("deal: %s, about +%s. Open the Buy tab."):format(ns.name(best.id), money(best.profit)))
+    say(("deal: %s, about +%s. Open the Buy page."):format(ns.name(best.id), money(best.profit)))
     S.alertAt = GetTime()
 end
 
@@ -161,13 +161,13 @@ function ns.Today()
     end
     local posted = 0
     for _, own in pairs(market.owned or {}) do if (own.posted or 0) > 0 then posted = posted + 1 end end
-    if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted tab says when cancelling is worth losing the deposit.") end
+    if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted page says when cancelling is worth losing the deposit.") end
     local zone, hour
     for z, v in pairs(db.farms or {}) do if not hour or v.hour > hour then zone, hour = z, v.hour end end
     if zone then
-        move(floor(hour), ("Farm in %s: you measured about %s an hour there"):format(zone, money(floor(hour))), "earn", nil, "Measured with the farm timer on the Farm tab.")
+        move(floor(hour), ("Farm in %s: you measured about %s an hour there"):format(zone, money(floor(hour))), "earn", nil, "Measured with the farm timer on the Farm page.")
     else
-        move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm tab lists goods for your level and professions with today's prices.")
+        move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm page lists goods for your level and professions with today's prices.")
     end
     table.sort(moves, function(a, b) return a.gold > b.gold end)
     for _, m in ipairs(moves) do rows[#rows + 1] = m end
@@ -175,7 +175,7 @@ function ns.Today()
     S.today = rows
     local age = data and floor((GetServerTime() - data.time) / 60)
     status(not data and (ns.dataNote or "No prices yet. Start the GoldScout app and press Get prices, then type /reload.")
-        or not db.guideDone and "New here? Do the numbered steps from the top. Click a line to go to its tab."
-        or ("Today's ways to make gold, best first (prices %s old). Click a line to go there."):format(age < 120 and age .. " min" or floor(age / 60) .. " h"))
+        or not db.guideDone and "New here? Do the numbered steps from the top. Click Open to go to its page."
+        or ("Today's ways to make gold, best first (prices %s old). Click Open to go there."):format(age < 120 and age .. " min" or floor(age / 60) .. " h"))
     if ns.Refresh then ns.Refresh() end
 end

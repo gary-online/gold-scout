@@ -15,4 +15,5 @@ toc = r("GoldScout.toc")
 for n in merged_into_core + ("MarketTab.lua", "EnchantTab.lua"):
     toc = toc.replace(n + "\n", "")
 (out / "GoldScout.toc").write_text(toc, encoding="utf-8")
+shutil.copytree(src / "Art", out / "Art")
 print("built", out)
