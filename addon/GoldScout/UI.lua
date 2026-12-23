@@ -1158,7 +1158,7 @@ local I = "Interface\\Icons\\"
 local GROUPS = {
     { "home", "Home", "home", { { "today", "Today", "INV_Misc_Note_01" }, { "results", "Results", "INV_Misc_Coin_02" } } },
     { "auctions", "Auctions", "gavel", { { "buy", "Buy", "INV_Misc_Coin_01" }, { "sell", "Sell", "INV_Misc_Coin_05" }, { "posted", "Posted", "INV_Scroll_03" },
-        { "shop", "Shopping", "INV_Misc_Basket_01" }, { "bags", "Bags", "INV_Misc_Bag_08" }, { "market", "Prices", "INV_Misc_Spyglass_03" } } },
+        { "shop", "Shopping", "INV_Misc_Basket_01" }, { "bags", "Bags", "INV_Misc_Bag_08" }, { "mail", "Mailbox", "INV_Letter_15" }, { "market", "Prices", "INV_Misc_Spyglass_03" } } },
     { "crafting", "Crafting", "hammer", { { "craft", "Recipes", "Trade_BlackSmithing" }, { "enchant", "Enchant requests", "Trade_Engraving" } } },
     { "farming", "Farming", "pick", { { "earn", "Farm", "Trade_Herbalism" } } },
     { "savings", "Savings", "savings", { { "goals", "Goals", "INV_Misc_Coin_06" }, { "saveopt", "Options", "INV_Misc_Gear_01" } } },
@@ -1168,6 +1168,7 @@ for _, g in ipairs(GROUPS) do for _, p in ipairs(g[4]) do GROUP_OF[p[1]], NAME_O
 
 -- Built-in instructions: one line per tab on hover, and the full steps behind the ? button.
 local TAB_TIP = {
+    mail = "Collect gold and items from your mail with one press.",
     goals = "Put gold aside for something you want.", saveopt = "What GoldScout does with saved gold, and what it shows.",
     buy = "Deals to buy. Each one is checked at the live price first.",
     sell = "Your items to post, at the live price or your break-even, whichever is higher.",
@@ -1183,6 +1184,11 @@ local TAB_TIP = {
     shop = "Shopping lists: search any item, keep lists, buy what is missing.",
 }
 local HELP = {
+    mail = { "Mailbox", "1. Open a mailbox. Press Collect all, here or on the button above the mail window.", "2. Press again to stop.",
+        "The buttons at the top choose which kinds are collected: lit means yes.",
+        "Free slots: how many bag slots GoldScout leaves empty. Gold is collected even when your bags are full.",
+        "Sales are counted in Results and in your savings goals.",
+        "GoldScout never takes mail that costs gold, never opens mail from Blizzard, and never deletes letters." },
     goals = { "Goals", "1. Press New goal. Type a name and how much gold it needs.", "2. Type an amount and press Put in. The gold stays in your bags, but GoldScout does not buy with it.",
         "3. To save by itself, choose a percent of each sale or of all income. Both start at 0%, which means off.",
         "Take out makes saved gold free again. Delete removes the goal and frees all its gold.",
@@ -1241,7 +1247,7 @@ local OPEN = {
     today = function() ns.Today() end, results = function() ns.Results() end, buy = function() ns.BuildBuy() end, sell = function() ns.BuildSell() end,
     posted = function() ns.BuildPosted() end, shop = function() S.found = nil; ns.Shop() end, bags = function() ns.Bags() end, market = function() ns.Market() end,
     craft = function() ns.Crafts() end, enchant = function() ns.EnchTab() end, earn = function() ns.Earn() end, settings = function() ns.Settings() end,
-    goals = function() ns.GoalsPage() end, saveopt = function() ns.SaveOptions() end,
+    goals = function() ns.GoalsPage() end, mail = function() ns.MailPage() end, saveopt = function() ns.SaveOptions() end,
 }
 local last = {}
 function ns.Open(key)
@@ -1361,6 +1367,7 @@ local function rowClick(self, mouse)
         if d and d.tab then S.buyFilter = "all"; ns.Open(d.tab) end
         return
     end
+    if S.mode == "mail" then return end -- only the button on the card takes a mail
     if S.mode == "bags" then ns.ToggleSell(self.index) elseif S.mode == "earn" or S.mode == "craft" or S.mode == "results" then return else ns.Select(self.index) end
 end
 
@@ -1391,6 +1398,7 @@ local function newRow(i)
     r.b = label(r, "GameFontDisableSmall", "RIGHT")
     r.act = button(r, "", 76, 26, function()
         if r.press then return GoldScout_Press() end -- a real click on the deal shown, same as the big button
+        if S.mode == "mail" then return ns.MailTake(r.index) end
         rowClick(r, "LeftButton")
     end)
     r.act:SetPoint("RIGHT", -8, 0)
@@ -1416,6 +1424,7 @@ local function units(n) return n and (n == 1 and "1 unit" or n .. " units") end
 local function sells(n) return n and n > 0 and (n >= 1 and floor(n) or "under 1") .. " sell a day" end
 
 -- What a card shows: name, second line, amount, line under the amount, and the word on its button.
+local MAIL_KIND = { sale = "|cff7ed67eSold|r", buy = "|cff7fd6ffBought|r", back = "|cffffc266Came back|r", other = "Mail" }
 local CARDS = {
     today = function(d)
         local head, rest = d.text:match("^(.-): (.+)$")
@@ -1438,6 +1447,11 @@ local CARDS = {
     end,
     bags = function(d)
         return nil, join(units(d.qty), d.each and "usual price " .. money(d.each), d.bought and "bought with GoldScout"), d.each and money(d.worth) or "?", "after the cut", d.keep and "Keep" or d.sell and "Sell" or "Not set"
+    end,
+    mail = function(d)
+        local on = ns.MailOpt()[d.kind]
+        return d.item or d.subject, join(MAIL_KIND[d.kind], d.kind == "other" and d.sender, d.days >= 1 and floor(d.days) .. " days left" or "less than a day left"),
+            d.gold > 0 and (on and GREEN .. "+" or "|cff9a9488") .. money(d.gold) .. "|r" or d.items .. (d.items == 1 and " item" or " items"), d.gold > 0 and d.items > 0 and "and " .. d.items .. (d.items == 1 and " item" or " items") or "", not ns.MailBusy() and "Take"
     end,
     results = function(d)
         return nil, d.farmed and join("Farmed", (d.sold or 0) .. " sold") or join((d.qty or 0) .. " bought", (d.sold or 0) .. " sold", d.left and d.left > 0 and d.left .. " unsold"), (d.gain >= 0 and GREEN .. "+" or RED .. "-") .. money(math.abs(d.gain)) .. "|r", d.gain >= 0 and "profit" or "not back yet"
@@ -1685,6 +1699,31 @@ local function build()
     search:SetScript("OnEnterPressed", ns.guard(function(self) self:ClearFocus(); ns.ShopSearch(self:GetText()) end))
     search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus(); hint:Show(); S.found = nil; ns.Shop() end)
     bar.box = search
+    -- Mailbox: which kinds to collect, and bag slots to leave empty.
+    f.mailbar = CreateFrame("Frame", nil, f.list)
+    f.mailbar:SetPoint("TOPLEFT", 0, 0)
+    f.mailbar:SetPoint("TOPRIGHT", 0, 0)
+    f.mailbar:SetHeight(26)
+    f.mailbar.list = {}
+    local mx = 0
+    for _, m in ipairs({ { "sale", "Sales", "Gold from your sales." }, { "buy", "Bought", "Items you bought on the auction house." }, { "back", "Came back", "Auctions that expired or were cancelled, and bids you got back." },
+        { "other", "Other mail", "Gold and items from players, quests and events." }, { "line", "Chat line", "A line in chat with what was collected. Only you can see it." } }) do
+        local b = button(f.mailbar, m[2], 84, 26, function() ns.MailFlip(m[1]) end)
+        b:SetPoint("TOPLEFT", mx, 0)
+        b.key = m[1]
+        hover(b, m[2], m[3] .. " Lit = on.")
+        mx = mx + 88
+        f.mailbar.list[#f.mailbar.list + 1] = b
+    end
+    local moreFree = button(f.mailbar, "+", 26, 26, function() ns.MailKeep(1) end)
+    moreFree:SetPoint("TOPRIGHT", 0, 0)
+    f.mailbar.keep = label(f.mailbar, "GameFontHighlightSmall", "CENTER")
+    f.mailbar.keep:SetPoint("RIGHT", moreFree, "LEFT", -2, 0)
+    f.mailbar.keep:SetWidth(78)
+    local lessFree = button(f.mailbar, "-", 26, 26, function() ns.MailKeep(-1) end)
+    lessFree:SetPoint("RIGHT", f.mailbar.keep, "LEFT", -2, 0)
+    for _, b in ipairs({ moreFree, lessFree }) do hover(b, "Free slots", "GoldScout leaves this many bag slots empty.") end
+
     f.rows = {}
     f.list:EnableMouseWheel(true)
     f.list:SetScript("OnMouseWheel", ns.guard(wheel))
@@ -1710,6 +1749,9 @@ local function build()
     f.go = button(f.list, "", 100, 36, function() GoldScout_Press() end)
     f.go:SetPoint("BOTTOMLEFT", 0, 0)
     f.go:SetPoint("BOTTOMRIGHT", f.less, "BOTTOMLEFT", -6, 0)
+    f.collect = button(f.list, "", 100, 36, function() ns.MailAll() end)
+    f.collect:SetPoint("BOTTOMLEFT", 0, 0)
+    f.collect:SetPoint("BOTTOMRIGHT", 0, 0)
     f.timer = button(f.list, "", 100, 36, function() ns.FarmToggle() end)
     f.timer:SetPoint("BOTTOMLEFT", 0, 0)
     f.timer:SetPoint("BOTTOMRIGHT", 0, 0)
@@ -1717,23 +1759,23 @@ local function build()
     f.sets = {}
     for i, t in ipairs(ns.SETTINGS) do
         local r = CreateFrame("Frame", nil, f.list)
-        r:SetHeight(29)
-        r:SetPoint("TOPLEFT", 0, -(i - 1) * 29)
-        r:SetPoint("TOPRIGHT", 0, -(i - 1) * 29)
+        r:SetHeight(27)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * 27)
+        r:SetPoint("TOPRIGHT", 0, -(i - 1) * 27)
         local under = fill(r, "BACKGROUND", 1, 1, 1, i % 2 == 0 and 0 or 0.03)
         under:SetAllPoints()
         local name, info = label(r, "GameFontNormal"), label(r, "GameFontDisableSmall")
-        name:SetPoint("TOPLEFT", 4, -2)
+        name:SetPoint("TOPLEFT", 4, -1)
         name:SetText(t[2])
-        info:SetPoint("TOPLEFT", 4, -17)
+        info:SetPoint("TOPLEFT", 4, -15)
         info:SetWidth(400)
         info:SetText(t[3])
-        local more = button(r, "+", 30, 26, function() ns.ChangeSetting(i, 1) end)
+        local more = button(r, "+", 30, 25, function() ns.ChangeSetting(i, 1) end)
         more:SetPoint("RIGHT", -2, 0)
         r.value = label(r, "GameFontHighlight", "CENTER")
         r.value:SetPoint("RIGHT", more, "LEFT", -4, 0)
         r.value:SetWidth(84)
-        local less = button(r, "-", 30, 26, function() ns.ChangeSetting(i, -1) end)
+        local less = button(r, "-", 30, 25, function() ns.ChangeSetting(i, -1) end)
         less:SetPoint("RIGHT", r.value, "LEFT", -4, 0)
         f.sets[i] = r
     end
@@ -1801,7 +1843,7 @@ local function build()
     end)
 end
 
-function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market" or S.mode == "enchant" or S.mode == "goals" or S.mode == "saveopt") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
+function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market" or S.mode == "enchant" or S.mode == "goals" or S.mode == "saveopt") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "mail" and (S.mails or S.none) or S.mode == "buy" and ns.Checked() or S.queue end
 
 -- On the Buy page, show only deals whose live price was checked and is still good.
 local HIDE = { gone = true, crowded = true, ["too small"] = true, ["not a trade good"] = true, falling = true, ["type full"] = true, learned = true }
@@ -1923,8 +1965,22 @@ function ns.Refresh()
     for _, b in ipairs(f.filters.list) do mark(b, b.key == (S.buyFilter or "all")) end
 
     -- how many cards fit
-    local top = (shop or buy) and 34 or 0
-    local low = (earn or not passive) and 98 or 56
+    local mail = S.mode == "mail"
+    f.mailbar:SetShown(mail)
+    f.collect:SetShown(mail)
+    if mail then
+        local o, t = ns.MailOpt(), ns.MailTotals()
+        for _, b in ipairs(f.mailbar.list) do mark(b, o[b.key]) end
+        f.mailbar.keep:SetText("Free slots: " .. o.keep)
+        local ready = ns.MailBusy() or ns.MailBox() and t.mails > 0
+        f.collect.text:SetText(ns.MailBusy() and "Stop" or not ns.MailBox() and "Open a mailbox first" or t.mails == 0 and "Nothing to collect"
+            or "Collect all: " .. join(t.gold > 0 and money(t.gold), t.items > 0 and t.items .. (t.items == 1 and " item" or " items")))
+        mark(f.collect, ready)
+        if not ready then f.collect.text:SetTextColor(DIM[1], DIM[2], DIM[3]) end
+    end
+    local wide = earn or mail or not passive -- a big button at the bottom
+    local top = (shop or buy or mail) and 34 or 0
+    local low = wide and 98 or 56
     f.fit = max(1, floor((h - TOP - FOOT - HEAD - top - low + 4) / STEP))
     local list = ns.List()
     local from = buy and S.queue or list
@@ -1967,8 +2023,8 @@ function ns.Refresh()
     f.message:SetText(S.message .. (eats > 0 and ("  |cffff7b6bThis uses %s of your saved gold.|r"):format(money(eats)) or ""))
     f.note:SetShown(not settings)
     f.note:ClearAllPoints()
-    f.note:SetPoint("BOTTOMLEFT", 0, (earn or not passive) and 42 or 0)
-    f.note:SetPoint("BOTTOMRIGHT", 0, (earn or not passive) and 42 or 0)
+    f.note:SetPoint("BOTTOMLEFT", 0, wide and 42 or 0)
+    f.note:SetPoint("BOTTOMRIGHT", 0, wide and 42 or 0)
     for _, b in ipairs({ f.go, f.less, f.more, f.skip }) do b:SetShown(not passive) end
     f.timer:SetShown(earn)
     f.timer.text:SetText(ns.db.farming and "Stop timer" or "Start timer")
@@ -2011,6 +2067,21 @@ function ns.AttachToAuctionHouse()
     ns.ahButton = b
 end
 
+-- Two buttons on top of the mail window: collect, and open the Mailbox page.
+function ns.AttachToMailbox()
+    if not MailFrame or ns.mailAll then return end
+    local b = button(MailFrame, "Collect all", 110, 24, function() ns.MailAll() end, "coins")
+    b:SetPoint("BOTTOMRIGHT", MailFrame, "TOPRIGHT", 0, 2)
+    hover(b, "GoldScout: collect all", "Takes the kinds of mail that are on. Press again to stop.")
+    local open = button(MailFrame, "GoldScout", 92, 24, function() if ns.Visible() and S.mode == "mail" then return ns.Hide() end S.tab = "mail"; if not ns.Visible() then ns.Show() end ns.Open("mail") end)
+    open:SetPoint("RIGHT", b, "LEFT", -4, 0)
+    hover(open, "Mailbox page", "See your mail and choose what is collected.")
+    ns.mailAll = b
+end
+function ns.MailButton()
+    if ns.mailAll then ns.mailAll.text:SetText(ns.MailBusy() and "Stop" or "Collect all"); mark(ns.mailAll, ns.MailBusy() or ns.MailTotals().mails > 0) end
+end
+
 function ns.Show()
     if not f then build() end
     if ns.db and not ns.db.helpSeen then ns.db.helpSeen = true; C_Timer.After(0, function() ns.ToggleHelp(true) end) end
@@ -2025,6 +2096,7 @@ function ns.Show()
     f:Show()
     -- Away from the auction house the Buy page has nothing to do, so start on the plan for today.
     if not S.open and (S.tab == nil or S.tab == "buy") and ns.Today then S.tab = "today"; ns.Today() end
+    if S.tab == "mail" and S.mode ~= "mail" then ns.MailPage() end
     ns.Refresh()
 end
 function ns.Visible() return f ~= nil and f:IsShown() end

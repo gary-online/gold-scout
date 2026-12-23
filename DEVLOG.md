@@ -2,6 +2,24 @@
 
 Newest first. "In game" means a player checked it in WoW Forever. "Simulator" means only the automatic tests ran.
 
+## 5.2.0 - Dec 22, 2026: mailbox
+**Plan:** one press collects the mail; choose the kinds; keep bag slots free; count sales in Results and Savings; stop safely in every bad case.
+
+| Part | State |
+|---|---|
+| Collect all, stop, take one mail | Simulator with slow and lost answers |
+| Full bags: gold is still collected, items stay | Simulator |
+| More than 50 mails | Simulator: waits for the game to send the rest |
+| Never takes mail that costs gold or mail from Blizzard | Simulator: the test fails if it tries |
+| Buttons on the mail window | Drawn outside the game. Needs a look in game |
+
+**Old bug found and fixed:** two sales that looked exactly the same, taken within 3 seconds, counted as one in Results. The number of mails left now tells them apart.
+
+**What went wrong while building it**
+- The result line was replaced right away by the next mailbox update. It now stays.
+
+**Known limits:** when TradeSkillMaster replaces the mail window, the buttons on that window may not show. Use Auctions > Mailbox in GoldScout then.
+
 ## 5.1.0 - Dec 22, 2026: savings goals
 **Plan:** several goals at once; gold goes in by hand, from sales or from income; saved gold is protected; a bar on the screen; a popup when a goal is reached; every choice is an option.
 

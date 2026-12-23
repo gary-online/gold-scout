@@ -7,7 +7,7 @@ local floor, min, max = math.floor, math.min, math.max
 -- Cheapest first. Defined at the top so every search below uses it.
 local SORT = Enum.AuctionHouseSortOrder and { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } } or {}
 
-local DEFAULTS = { scale = 1,
+local DEFAULTS = { mail = 0, scale = 1,
     cut = 0.05,        -- auction house cut on a sale
     roi = 0.15,        -- wanted profit, as a share of what you pay
     minProfit = 500,   -- smallest profit worth a press, in copper
@@ -1093,8 +1093,9 @@ local function tookMail(index)
     if secret(subject, gold, days, kind, item, count) then return end
     if kind ~= "seller" or not gold or gold <= 0 or not item then return end
     -- A second click on the same mail before the game answers must not count twice.
-    local mark = item .. gold .. tostring(days)
-    if mark == lastMail and GetTime() - lastMailAt < 3 then return end
+    -- Two sales can look exactly the same; then the number of mails has gone down in between.
+    local mark = item .. "|" .. gold .. "|" .. tostring(days) .. "|" .. tostring(GetInboxNumItems and GetInboxNumItems())
+    if mark == lastMail and GetTime() - lastMailAt < 12 then return end
     lastMail, lastMailAt = mark, GetTime()
     if ns.SavedSale then ns.SavedSale(gold) end
     local id = market.names[item]

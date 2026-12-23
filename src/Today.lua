@@ -155,6 +155,7 @@ function ns.Moves()
     local posted = 0
     for _, own in pairs(market.owned or {}) do if (own.posted or 0) > 0 then posted = posted + 1 end end
     if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted page says when cancelling is worth losing the deposit.") end
+    if HasNewMail and HasNewMail() == true then move(0, "Collect your mail: new mail is waiting at a mailbox", "mail", nil, "Gold from sales can be used for the next deals.") end
     local zone, hour
     for z, v in pairs(db.farms or {}) do if not hour or v.hour > hour then zone, hour = z, v.hour end end
     if zone then

@@ -158,6 +158,7 @@ ns.SETTINGS = {
     { "exit", "Sell at a loss after", "Unsold bought items then sell at the live price, even at a loss", 0, 7, 1, "days" },
     { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
     { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
+    { "mail", "Open at the mailbox", "Opens the Mailbox page when you use a mailbox", 0, 1, 1, "onoff" },
     { "scale", "Window scale", "100% fits your screen by itself. Change it for bigger or smaller text", 0.7, 1.5, 0.05, "%" },
 }
 function ns.SettingText(i)
