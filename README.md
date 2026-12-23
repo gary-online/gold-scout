@@ -10,6 +10,7 @@ Free forever. Open source under GPL-3.0.
 
 | Tab | What it is for |
 |---|---|
+| **Today** | Start here. First steps for new users, then every way to make gold right now, best first. |
 | **Buy** | Deals at the live price: market flips, vendor flips, disenchant flips and essence trades. Every deal type was tested on past prices before it was added. |
 | **Sell** | Posts your items at the live price, or at your break-even if the market is lower. It never sells at a loss unless you choose that in Settings. |
 | **Posted** | Your auctions, who undercut you, and whether cancelling is worth losing the deposit. |
@@ -17,7 +18,7 @@ Free forever. Open source under GPL-3.0.
 | **Shop** | Shopping lists. Search any item on the auction house, keep lists, and buy what is missing (your bags and mail are counted). Imports Auctionator shopping lists and TSM groups. |
 | **Results** | Profit per item, farmed sales, deposits and gold per day. It learns from your results and avoids items that lost money. |
 | **Market** | Prices and price history of popular items. |
-| **Earn** | Ways to make gold at your level, and a farming timer for gold per hour. |
+| **Farm** | Ways to make gold at your level, and a farming timer for gold per hour. |
 | **Craft** | Recipes you know that make a profit at today's prices. |
 | **Settings** | Spending limits, profit targets, auction length and more. |
 
@@ -34,13 +35,14 @@ disenchant values, and the best thing to do with the item.
 4. Type `/gs` or click the GoldScout button above the auction house window.
 
 ### 2. The desktop app (for fresh prices)
-1. Install Python 3 from [python.org](https://www.python.org/downloads/). On the first installer screen, tick **Add python.exe to PATH**.
-2. Copy the `app` folder anywhere on your PC.
-3. Double-click **Start GoldScout.bat**.
-4. Set **Game folder** to your `_forever_` folder, choose your auction house, and press **Get prices**.
-5. In the game, type `/reload` to load the new prices.
+1. Download **GoldScout.exe** from the newest [release](../../releases). You do not need Python.
+2. Double-click it. The file is not signed, so Windows may show a "protected your PC" warning.
+   If you would rather not run it, use the Python version below: it is the same program.
+3. Set **Game folder** to your `_forever_` folder, choose your auction house, and press **Get prices**.
+4. In the game, type `/reload` to load the new prices.
 
-The app needs no extra Python packages.
+**With Python instead:** install Python 3 from [python.org](https://www.python.org/downloads/), copy the `app`
+folder to your PC, and double-click **Start GoldScout.bat**. No extra packages are needed.
 
 ## Bind a key
 Esc > Options > Keybindings > AddOns > GoldScout. One press of that key does the action shown on the big button.

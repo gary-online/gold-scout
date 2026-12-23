@@ -20,7 +20,8 @@ local DEFAULTS = {
     hold = 0,          -- wait while the price is under this share of normal (0 = never wait, the default)
     kind = 0.25,       -- most of your wealth in one item type, such as herbs or ore
     exit = 0,          -- days: after this, bought items sell at the live price even at a loss (0 = never, the default)
-    tip = 1,           -- 1: prices and the best use on item tooltips
+    tip = 1,           -- item tooltips: 0 off, 1 full, 2 short
+    alert = 5000,      -- copper: a sound and a chat line when a deal with at least this profit appears (0 = off)
 }
 local PLAN_AGE, PRICE_AGE = 3 * 3600, 24 * 3600
 local SCAN_WAIT = 15 * 60
@@ -170,6 +171,11 @@ local function deposit(id, qty)
     return ok and type(d) == "number" and d or 0
 end
 
+local function itemDeposit(loc, qty)
+    local ok, d = pcall(AH.CalculateItemDeposit, loc, db.set.duration, qty)
+    return ok and type(d) == "number" and d or 0
+end
+
 local function loadData()
     local p = GoldScoutPlan
     data, ns.dataNote = nil, nil
@@ -277,7 +283,7 @@ local function facts(id)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
         return nil
     end
-    f = { q = q, ilvl = ilvl or 0, sell = sell or 0, class = class, equip = equip or "" }
+    f = { q = q, ilvl = ilvl or 0, sell = sell or 0, class = class, equip = equip or "", stack = select(8, itemInfo(id)) or 1 }
     S.facts[id] = f
     return f
 end
@@ -286,6 +292,7 @@ local function checkFlip(mine, i, id, count, buyout, owner)
     if owner and owner == UnitName("player") then return end
     local f = facts(id)
     if not f then return end
+    if f.stack <= 1 then count = 1 end -- rows of gear and recipes count identical auctions; the price is for one
     local flip, value
     if f.sell > 0 and buyout < f.sell * count then
         flip, value = "vendor", f.sell * count
@@ -342,7 +349,8 @@ local function readScan(mine)
             if data and data.prices[id] and not db.notGoods[id] then
                 local tiers = mine.book[id]
                 if not tiers then tiers = {}; mine.book[id] = tiers end
-                tiers[#tiers + 1] = { math.ceil(buyout / count), count }
+                local f = facts(id)
+                tiers[#tiers + 1] = { f and f.stack <= 1 and buyout or math.ceil(buyout / count), count }
             end
         end
     end
@@ -475,6 +483,7 @@ function ns.BuildBuy()
         AH.SearchForItemKeys(keys, SORT)
     end
     start(list)
+    if ns.Alert then ns.Alert(list) end
 end
 
 -- The answer to that one question: deals that are gone drop out, the rest show their live price.
@@ -667,10 +676,31 @@ local function listings(id)
     return Market.sortTiers(tiers), lowest
 end
 
+-- Goods that do not stack are sold one auction at a time, by another set of game functions.
+-- Weapons and armor stay out: one item ID has many versions with different prices.
+local function singleItem(id)
+    local class = select(6, C_Item.GetItemInfoInstant(id))
+    return class ~= nil and class ~= 2 and class ~= 4
+end
+local function itemListings(row)
+    local tiers, lowest = {}, nil
+    for i = 1, AH.GetNumItemSearchResults(row.key2) do
+        local r = AH.GetItemSearchResultInfo(row.key2, i)
+        if r and r.buyoutAmount and r.buyoutAmount > 0 then
+            lowest = min(lowest or r.buyoutAmount, r.buyoutAmount)
+            if not r.containsOwnerItem and not r.containsAccountItem then
+                tiers[#tiers + 1] = { r.buyoutAmount, r.quantity or 1, r.auctionID }
+            end
+        end
+    end
+    return Market.sortTiers(tiers), lowest
+end
+
 local function makeOffer()
     local row = S.queue[S.index]
     local id = row.id
-    local tiers, lowest = listings(id)
+    local tiers, lowest
+    if row.item then tiers, lowest = itemListings(row) else tiers, lowest = listings(id) end
     if S.mode == "posted" then
         local mine = row.unit
         local other = tiers[1] and tiers[1][1]
@@ -710,9 +740,9 @@ local function makeOffer()
     if S.mode == "shop" then
         -- Your own shopping: buy what is still missing, never over the most you pay for one.
         local cap = not row.force and row.maxUnit or 10 ^ 9
-        local qty, total = Market.take(tiers, cap, GetMoney(), row.need)
+        local qty, total = Market.take(tiers, cap, GetMoney(), row.item and 1 or row.need)
         if qty == 0 then return moveOn(tiers[1] and "over your max" or "none listed") end
-        S.offer = { id = id, qty = qty, most = qty, tiers = tiers, total = total, shop = true, over = row.maxUnit and total / qty > row.maxUnit }
+        S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, shop = true, over = row.maxUnit and total / qty > row.maxUnit }
         row.qty, row.total = qty, total
         S.state = "ready"
         describe()
@@ -735,11 +765,11 @@ local function makeOffer()
         if tiers[1] and tiers[1][1] < row.normal * Market.CRASH then return moveOn("falling") end
         local space = room(id)
         if space < (tiers[1] and tiers[1][1] or 1) then return moveOn("type full") end
-        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), GetMoney(), space), row.maxQty)
+        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), GetMoney(), space), row.item and 1 or row.maxQty)
         if qty == 0 then return moveOn("gone") end
         -- The profit counts one lost deposit, as if the first post does not sell.
         local dep = deposit(id, qty)
-        S.offer = { id = id, qty = qty, most = qty, tiers = tiers, total = total, dep = dep, profit = offerProfit(id, qty, total, row.normal, dep) }
+        S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, dep = dep, profit = offerProfit(id, qty, total, row.normal, dep) }
         if row.kind == 2 and row.convert then
             -- Converted, not resold as it is: counted with the flips, never put on the Sell tab as stock.
             S.offer.flip, S.offer.convert = "convert", row.convert
@@ -775,8 +805,9 @@ local function makeOffer()
         unit = price(unit)
         row.live = live
         row.loss = row.cost and max(0, floor(qty * (row.cost - unit * (1 - db.set.cut)))) or 0
-        local dep = deposit(id, qty)
-        S.offer = { id = id, qty = qty, most = qty, unit = unit, total = unit * qty, loc = loc, duration = db.set.duration, deposit = dep }
+        if row.item then qty = 1 end -- each one is its own auction
+        local dep = row.item and itemDeposit(loc, qty) or deposit(id, qty)
+        S.offer = { item = row.item, id = id, qty = qty, most = qty, unit = unit, total = unit * qty, loc = loc, duration = db.set.duration, deposit = dep }
         row.qty, row.unit = qty, unit
         S.state = "ready"
         describe()
@@ -791,15 +822,18 @@ local function load(token, tries)
     local info = AH.GetItemKeyInfo(key)
     if info and not info.isCommodity and (row.flip == "vendor" or row.flip == "dust") then return ns.LoadItemFlip(token, 0) end
     if info and not info.isCommodity then
-        if S.mode ~= "posted" then db.notGoods[row.id] = true end
-        return moveOn("not a trade good")
+        if not singleItem(row.id) then
+            if S.mode ~= "posted" then db.notGoods[row.id] = true end
+            return moveOn("not a trade good")
+        end
+        row.item, row.key2 = true, key
     end
     if not info or not AH.IsThrottledMessageSystemReady() then
         if tries > 40 then return fail("The auction house is not answering. Press to try again.") end
         after(0.25, function() load(token, tries + 1) end)
         return
     end
-    AH.SendSearchQuery(key, SORT, false)
+    AH.SendSearchQuery(key, SORT, row.item or false)
     after(10, function()
         if S.token == token and S.state == "loading" then fail("No price came back. Press to try again.") end
     end)
@@ -865,7 +899,7 @@ local function pressed()
         S.state = "posting"
         watchdog("posting", "No answer about that post. Check the Auctions tab. Press to continue.")
         status("Posting...")
-        AH.ConfirmPostCommodity(o.loc, o.duration, o.qty, o.unit)
+        if o.item then AH.ConfirmPostItem(o.loc, o.duration, o.qty, nil, o.unit) else AH.ConfirmPostCommodity(o.loc, o.duration, o.qty, o.unit) end
         return
     end
     if S.state ~= "ready" or not o then return end
@@ -878,7 +912,7 @@ local function pressed()
         AH.CancelAuction(o.auction)
         return
     end
-    if o.auction and o.flip then
+    if o.auction then
         if o.total > GetMoney() then return fail("You do not have enough gold for this. Press to check again.") end
         o.at = GetTime()
         S.state, S.pending = "buying", o
@@ -901,7 +935,8 @@ local function pressed()
         S.state, S.pending = "posting", o
         watchdog("posting", "No answer about that post. Check the Auctions tab. Press to continue.")
         status("Posting...")
-        local confirm = AH.PostCommodity(o.loc, o.duration, o.qty, o.unit)
+        local confirm
+        if o.item then confirm = AH.PostItem(o.loc, o.duration, o.qty, nil, o.unit) else confirm = AH.PostCommodity(o.loc, o.duration, o.qty, o.unit) end
         if confirm and S.state == "posting" then
             S.state = "confirm"
             if StaticPopup_Hide then StaticPopup_Hide("AUCTION_HOUSE_POST_WARNING") end
@@ -958,14 +993,16 @@ end
 -- The listings of that item: buy the one with the most profit, if it is still there.
 local function itemSearchResults(itemKey)
     local row = S.queue[S.index]
-    if S.state ~= "loading" or not row or not row.flip or not row.key2 then return end
+    if S.state ~= "loading" or not row or not row.key2 then return end
     if type(itemKey) == "table" and itemKey.itemID ~= row.id then return end
+    if row.item then return makeOffer() end
+    if not row.flip then return end
     local each = row.value / row.qty
     local best
     for i = 1, AH.GetNumItemSearchResults(row.key2) do
         local r = AH.GetItemSearchResultInfo(row.key2, i)
         if r and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem and not r.containsAccountItem then
-            local q = r.quantity or 1
+            local q = 1 -- r.quantity counts identical auctions; one purchase is one item
             local profit = floor(each * q) - r.buyoutAmount
             local need = row.flip == "dust" and max(db.set.minProfit, r.buyoutAmount * 0.3) or 100
             if profit >= need and r.buyoutAmount <= (row.flip == "dust" and min(budget(), GetMoney()) or GetMoney()) and (not best or profit > best.profit) then
@@ -982,10 +1019,10 @@ end
 
 local function itemPurchased(auctionID)
     local o = S.pending
-    if not o or not o.flip or not o.auction or (type(auctionID) == "number" and auctionID ~= o.auction) then return end
+    if not o or o.cancel or not o.auction or (type(auctionID) == "number" and auctionID ~= o.auction) then return end
     S.pending = nil
     ns.bought(o)
-    say(("bought %s for %s (%s flip)."):format(ns.name(o.id), money(o.total), o.flip == "vendor" and "vendor" or "disenchant"))
+    say(("bought %s for %s%s."):format(ns.name(o.id), money(o.total), o.flip == "vendor" and " (vendor flip)" or o.flip and " (disenchant flip)" or ""))
     if S.state == "buying" or S.state == "unknown" then moveOn("bought") end
 end
 
@@ -1134,6 +1171,7 @@ function E.ADDON_LOADED(name)
     db = GoldScoutDB
     db.set, db.markets, db.notGoods, db.errors = db.set or {}, db.markets or {}, db.notGoods or {}, db.errors or {}
     db.report, db.snap, db.plan = nil, nil, nil
+    if not db.singles then db.notGoods, db.singles = {}, true end
     if (db.version or 1) < 2 then db.set, db.version = {}, 2 end -- version 1 rules lost gold in testing
     for k, v in pairs(DEFAULTS) do if db.set[k] == nil then db.set[k] = v end end
     -- Holding is now off unless you turn it on yourself (your choice, Dec 18).
@@ -1256,7 +1294,10 @@ local function askOne()
     local key = AH.MakeItemKey(w.id)
     local info = AH.GetItemKeyInfo(key)
     if not info then return end
-    if not info.isCommodity then db.notGoods[w.id] = true return end
+    if not info.isCommodity then
+        if not singleItem(w.id) then db.notGoods[w.id] = true end
+        return
+    end
     S.watching = w.id
     AH.SendSearchQuery(key, SORT, false)
     status(("Watching live prices: %s (%d of %d). A sound plays when there is a deal."):format(ns.name(w.id), S.watchIndex, min(SINGLE, #S.watch)))

@@ -8,6 +8,14 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 - [x] Search any item on the auction house
 - [x] Shopping lists, counting bags and mail; import from Auctionator and TSM
 
+## Guild release (done in 4.1)
+- [x] Today tab: first steps and a daily plan
+- [x] Every deal explained: why, the risk, how long it takes to sell
+- [x] Deal alerts
+- [x] Tooltips: price rating, 7-day trend, recipes that use the item, value of all you carry
+- [x] Recipes, patterns and other single items can be bought and resold
+- [x] One-click app build (GoldScout.exe)
+
 ## Stage 2: mail and money
 - [ ] Mailbox "Open all" (one press), with sales counted in Results
 - [ ] Ledger of every sale and purchase; import TSM's purchase and sale history
@@ -27,7 +35,7 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 
 ## Stage 5: extras
 - [ ] Cheapest path to level each profession
+- [ ] Enchanting customers: spot trade chat requests you can fill
+- [ ] Compare prices between auction houses
 - [ ] Undercut rivals list
-- [ ] Price alerts
-- [ ] One-download installer
 - [ ] A new name

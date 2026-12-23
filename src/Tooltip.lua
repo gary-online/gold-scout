@@ -45,7 +45,7 @@ local function verdict(id, bound)
 end
 ns.Verdict = verdict
 
-local GOLD, DIM, GREEN = "|cffe8b94a", "|cff9a9488", "|cff86d186"
+local GOLD, DIM, GREEN, RED, AMBER = "|cffe8b94a", "|cff9a9488", "|cff86d186", "|cffff7b6b", "|cffffc266"
 local SAY = {
     ah = "Best: sell on the auction house",
     vendor = "Best: sell to a vendor",
@@ -63,31 +63,91 @@ local function isBound(tt)
     return false
 end
 
+-- Is the lowest price cheap, fair or expensive against the usual price?
+local function rating(low, usual)
+    if not (low and usual and usual > 0) then return nil end
+    local r = low / usual
+    if r <= 0.85 then return GREEN .. ("Cheap now: %d%% under its usual price"):format(floor((1 - r) * 100 + 0.5)) .. "|r", "cheap" end
+    if r >= 1.15 then return RED .. ("Expensive now: %d%% over its usual price"):format(floor((r - 1) * 100 + 0.5)) .. "|r", "expensive" end
+    return DIM .. "Fair price now|r", "fair"
+end
+ns.Rating = rating
+
+-- The last 7 days, from the app: lowest and highest daily market price, and the change in percent.
+local function week(id)
+    local t = data and data.tip and data.tip[id]
+    if not (t and t[4] and t[4] > 0) then return nil end
+    return t[4], t[5], t[6] or 0
+end
+
+-- Recipes you know that use this item, with what one craft earns. Built once per price file.
+local usedIn, usedFor
+local function recipesUsing(id)
+    if usedFor ~= data then
+        usedIn, usedFor = {}, data
+        for _, c in ipairs(data and data.crafts or {}) do
+            for mat in (c[8] or ""):gmatch("(%d+):%d+") do
+                mat = tonumber(mat)
+                usedIn[mat] = usedIn[mat] or {}
+                table.insert(usedIn[mat], { c[1], c[3] })
+            end
+        end
+        for _, l in pairs(usedIn) do table.sort(l, function(a, b) return a[2] > b[2] end) end
+    end
+    return usedIn[id]
+end
+
+local function bagCount(id)
+    local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id) or GetItemCount and GetItemCount(id) or 0
+    return type(n) == "number" and n or 0
+end
+
 local function addLines(tt, id)
     if not db or db.set.tip == 0 or not id or tt.gsDone == id then return end
     tt.gsDone = id
-    local v = verdict(id, isBound(tt))
+    local bound = isBound(tt)
+    local v = verdict(id, bound)
     if not v then return end
-    local m = ns.money
+    local m, full = ns.money, db.set.tip == 1
     if v.low or v.usual then
         tt:AddDoubleLine(GOLD .. "GoldScout|r  lowest " .. (v.low and m(v.low) or "?"), "usual " .. (v.usual and m(v.usual) or "?"), 1, 1, 1, 1, 1, 1)
     else
         tt:AddLine(GOLD .. "GoldScout|r  no auction price")
     end
-    if v.sold then
-        tt:AddLine(DIM .. (v.sold >= 1 and ("About %s sold a day"):format(v.sold >= 100 and floor(v.sold) or floor(v.sold * 10 + 0.5) / 10) or "Fewer than 1 sold a day: slow to sell") .. "|r")
+    if full then
+        local rate = not bound and rating(v.low, v.usual)
+        if rate then tt:AddLine(rate) end
+        local lo, hi, change = week(id)
+        if lo then
+            local word = change >= 5 and (GREEN .. "rising " .. change .. "%|r") or change <= -5 and (RED .. "falling " .. -change .. "%|r") or "steady"
+            tt:AddLine(DIM .. ("7 days: %s to %s, |r%s"):format(m(lo), m(hi), word))
+        end
+        if v.sold then
+            tt:AddLine(DIM .. (v.sold >= 1 and ("About %s sold a day"):format(v.sold >= 100 and floor(v.sold) or floor(v.sold * 10 + 0.5) / 10) or "Fewer than 1 sold a day: slow to sell") .. "|r")
+        end
+        local own = market and market.owned and market.owned[id]
+        if own and own.qty and own.qty > 0 then
+            tt:AddLine(DIM .. ("You paid %s each for %d"):format(m(floor(own.cost / own.qty)), own.qty) .. "|r")
+        end
+        local parts = {}
+        if v.vendor then parts[#parts + 1] = "vendor " .. m(v.vendor) end
+        if v.de then
+            parts[#parts + 1] = "disenchant " .. m(v.de) .. (v.canDE and "" or (" (needs Enchanting %d)"):format(v.deNeed or 0))
+        end
+        if #parts > 0 then tt:AddLine(DIM .. table.concat(parts, ", ") .. "|r") end
+        local used = recipesUsing(id)
+        if used then
+            local names = {}
+            for i = 1, min(2, #used) do names[i] = ("%s (+%s)"):format(ns.name(used[i][1]), m(used[i][2])) end
+            tt:AddLine(DIM .. "Used in your recipes: |r" .. table.concat(names, ", ") .. (#used > 2 and DIM .. (" and %d more|r"):format(#used - 2) or ""), 1, 1, 1, true)
+        end
     end
-    local own = market and market.owned and market.owned[id]
-    if own and own.qty and own.qty > 0 then
-        tt:AddLine(DIM .. ("You paid %s each for %d"):format(m(floor(own.cost / own.qty)), own.qty) .. "|r")
+    if v.how then
+        -- The verdict, with what all the ones in your bags would bring.
+        local n = bagCount(id)
+        local total = n > 1 and (" %s for your %d"):format(m(v.best * n), n) or (" " .. m(v.best))
+        tt:AddLine(GREEN .. SAY[v.how] .. ":|r" .. total)
     end
-    local parts = {}
-    if v.vendor then parts[#parts + 1] = "vendor " .. m(v.vendor) end
-    if v.de then
-        parts[#parts + 1] = "disenchant " .. m(v.de) .. (v.canDE and "" or (" (needs Enchanting %d)"):format(v.deNeed or 0))
-    end
-    if #parts > 0 then tt:AddLine(DIM .. table.concat(parts, ", ") .. "|r") end
-    if v.how then tt:AddLine(GREEN .. SAY[v.how] .. "|r") end
     tt:Show()
 end
 ns.TooltipLines = addLines
@@ -101,19 +161,21 @@ end
 local function hook(tt)
     if not tt or tt.gsHooked then return end
     tt.gsHooked = true
-    tt:HookScript("OnTooltipCleared", function(self) self.gsDone = nil end)
-    if not (TooltipDataProcessor and Enum.TooltipDataType) then
-        tt:HookScript("OnTooltipSetItem", function(self) ns.guard(addLines)(self, idOf(self)) end)
+    pcall(tt.HookScript, tt, "OnTooltipCleared", function(self) self.gsDone = nil end)
+    -- Classic-based clients (WoW Forever) fill item tooltips the old way; the data processor exists there
+    -- but never runs. Hook both; gsDone stops double lines.
+    if tt.HasScript and tt:HasScript("OnTooltipSetItem") then
+        pcall(tt.HookScript, tt, "OnTooltipSetItem", function(self) ns.guard(addLines)(self, idOf(self)) end)
     end
 end
 
 function ns.HookTooltips()
-    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
+    if C_TooltipInfo and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.guard(function(tt, d)
             if tt == GameTooltip or tt == ItemRefTooltip or tt == ShoppingTooltip1 or tt == ShoppingTooltip2 then
                 addLines(tt, idOf(tt, d))
             end
         end))
     end
-    for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do hook(tt) end
+    for _, tt in ipairs({ GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2 }) do hook(tt) end
 end

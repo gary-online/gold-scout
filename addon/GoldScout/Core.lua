@@ -20,7 +20,8 @@ local DEFAULTS = {
     hold = 0,          -- wait while the price is under this share of normal (0 = never wait, the default)
     kind = 0.25,       -- most of your wealth in one item type, such as herbs or ore
     exit = 0,          -- days: after this, bought items sell at the live price even at a loss (0 = never, the default)
-    tip = 1,           -- 1: prices and the best use on item tooltips
+    tip = 1,           -- item tooltips: 0 off, 1 full, 2 short
+    alert = 5000,      -- copper: a sound and a chat line when a deal with at least this profit appears (0 = off)
 }
 local PLAN_AGE, PRICE_AGE = 3 * 3600, 24 * 3600
 local SCAN_WAIT = 15 * 60
@@ -170,6 +171,11 @@ local function deposit(id, qty)
     return ok and type(d) == "number" and d or 0
 end
 
+local function itemDeposit(loc, qty)
+    local ok, d = pcall(AH.CalculateItemDeposit, loc, db.set.duration, qty)
+    return ok and type(d) == "number" and d or 0
+end
+
 local function loadData()
     local p = GoldScoutPlan
     data, ns.dataNote = nil, nil
@@ -277,7 +283,7 @@ local function facts(id)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
         return nil
     end
-    f = { q = q, ilvl = ilvl or 0, sell = sell or 0, class = class, equip = equip or "" }
+    f = { q = q, ilvl = ilvl or 0, sell = sell or 0, class = class, equip = equip or "", stack = select(8, itemInfo(id)) or 1 }
     S.facts[id] = f
     return f
 end
@@ -286,6 +292,7 @@ local function checkFlip(mine, i, id, count, buyout, owner)
     if owner and owner == UnitName("player") then return end
     local f = facts(id)
     if not f then return end
+    if f.stack <= 1 then count = 1 end -- rows of gear and recipes count identical auctions; the price is for one
     local flip, value
     if f.sell > 0 and buyout < f.sell * count then
         flip, value = "vendor", f.sell * count
@@ -342,7 +349,8 @@ local function readScan(mine)
             if data and data.prices[id] and not db.notGoods[id] then
                 local tiers = mine.book[id]
                 if not tiers then tiers = {}; mine.book[id] = tiers end
-                tiers[#tiers + 1] = { math.ceil(buyout / count), count }
+                local f = facts(id)
+                tiers[#tiers + 1] = { f and f.stack <= 1 and buyout or math.ceil(buyout / count), count }
             end
         end
     end
@@ -475,6 +483,7 @@ function ns.BuildBuy()
         AH.SearchForItemKeys(keys, SORT)
     end
     start(list)
+    if ns.Alert then ns.Alert(list) end
 end
 
 -- The answer to that one question: deals that are gone drop out, the rest show their live price.
@@ -667,10 +676,31 @@ local function listings(id)
     return Market.sortTiers(tiers), lowest
 end
 
+-- Goods that do not stack are sold one auction at a time, by another set of game functions.
+-- Weapons and armor stay out: one item ID has many versions with different prices.
+local function singleItem(id)
+    local class = select(6, C_Item.GetItemInfoInstant(id))
+    return class ~= nil and class ~= 2 and class ~= 4
+end
+local function itemListings(row)
+    local tiers, lowest = {}, nil
+    for i = 1, AH.GetNumItemSearchResults(row.key2) do
+        local r = AH.GetItemSearchResultInfo(row.key2, i)
+        if r and r.buyoutAmount and r.buyoutAmount > 0 then
+            lowest = min(lowest or r.buyoutAmount, r.buyoutAmount)
+            if not r.containsOwnerItem and not r.containsAccountItem then
+                tiers[#tiers + 1] = { r.buyoutAmount, r.quantity or 1, r.auctionID }
+            end
+        end
+    end
+    return Market.sortTiers(tiers), lowest
+end
+
 local function makeOffer()
     local row = S.queue[S.index]
     local id = row.id
-    local tiers, lowest = listings(id)
+    local tiers, lowest
+    if row.item then tiers, lowest = itemListings(row) else tiers, lowest = listings(id) end
     if S.mode == "posted" then
         local mine = row.unit
         local other = tiers[1] and tiers[1][1]
@@ -710,9 +740,9 @@ local function makeOffer()
     if S.mode == "shop" then
         -- Your own shopping: buy what is still missing, never over the most you pay for one.
         local cap = not row.force and row.maxUnit or 10 ^ 9
-        local qty, total = Market.take(tiers, cap, GetMoney(), row.need)
+        local qty, total = Market.take(tiers, cap, GetMoney(), row.item and 1 or row.need)
         if qty == 0 then return moveOn(tiers[1] and "over your max" or "none listed") end
-        S.offer = { id = id, qty = qty, most = qty, tiers = tiers, total = total, shop = true, over = row.maxUnit and total / qty > row.maxUnit }
+        S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, shop = true, over = row.maxUnit and total / qty > row.maxUnit }
         row.qty, row.total = qty, total
         S.state = "ready"
         describe()
@@ -735,11 +765,11 @@ local function makeOffer()
         if tiers[1] and tiers[1][1] < row.normal * Market.CRASH then return moveOn("falling") end
         local space = room(id)
         if space < (tiers[1] and tiers[1][1] or 1) then return moveOn("type full") end
-        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), GetMoney(), space), row.maxQty)
+        local qty, total = Market.take(tiers, row.maxUnit, min(budget(), GetMoney(), space), row.item and 1 or row.maxQty)
         if qty == 0 then return moveOn("gone") end
         -- The profit counts one lost deposit, as if the first post does not sell.
         local dep = deposit(id, qty)
-        S.offer = { id = id, qty = qty, most = qty, tiers = tiers, total = total, dep = dep, profit = offerProfit(id, qty, total, row.normal, dep) }
+        S.offer = { auction = row.item and tiers[1][3] or nil, id = id, qty = qty, most = qty, tiers = tiers, total = total, dep = dep, profit = offerProfit(id, qty, total, row.normal, dep) }
         if row.kind == 2 and row.convert then
             -- Converted, not resold as it is: counted with the flips, never put on the Sell tab as stock.
             S.offer.flip, S.offer.convert = "convert", row.convert
@@ -775,8 +805,9 @@ local function makeOffer()
         unit = price(unit)
         row.live = live
         row.loss = row.cost and max(0, floor(qty * (row.cost - unit * (1 - db.set.cut)))) or 0
-        local dep = deposit(id, qty)
-        S.offer = { id = id, qty = qty, most = qty, unit = unit, total = unit * qty, loc = loc, duration = db.set.duration, deposit = dep }
+        if row.item then qty = 1 end -- each one is its own auction
+        local dep = row.item and itemDeposit(loc, qty) or deposit(id, qty)
+        S.offer = { item = row.item, id = id, qty = qty, most = qty, unit = unit, total = unit * qty, loc = loc, duration = db.set.duration, deposit = dep }
         row.qty, row.unit = qty, unit
         S.state = "ready"
         describe()
@@ -791,15 +822,18 @@ local function load(token, tries)
     local info = AH.GetItemKeyInfo(key)
     if info and not info.isCommodity and (row.flip == "vendor" or row.flip == "dust") then return ns.LoadItemFlip(token, 0) end
     if info and not info.isCommodity then
-        if S.mode ~= "posted" then db.notGoods[row.id] = true end
-        return moveOn("not a trade good")
+        if not singleItem(row.id) then
+            if S.mode ~= "posted" then db.notGoods[row.id] = true end
+            return moveOn("not a trade good")
+        end
+        row.item, row.key2 = true, key
     end
     if not info or not AH.IsThrottledMessageSystemReady() then
         if tries > 40 then return fail("The auction house is not answering. Press to try again.") end
         after(0.25, function() load(token, tries + 1) end)
         return
     end
-    AH.SendSearchQuery(key, SORT, false)
+    AH.SendSearchQuery(key, SORT, row.item or false)
     after(10, function()
         if S.token == token and S.state == "loading" then fail("No price came back. Press to try again.") end
     end)
@@ -865,7 +899,7 @@ local function pressed()
         S.state = "posting"
         watchdog("posting", "No answer about that post. Check the Auctions tab. Press to continue.")
         status("Posting...")
-        AH.ConfirmPostCommodity(o.loc, o.duration, o.qty, o.unit)
+        if o.item then AH.ConfirmPostItem(o.loc, o.duration, o.qty, nil, o.unit) else AH.ConfirmPostCommodity(o.loc, o.duration, o.qty, o.unit) end
         return
     end
     if S.state ~= "ready" or not o then return end
@@ -878,7 +912,7 @@ local function pressed()
         AH.CancelAuction(o.auction)
         return
     end
-    if o.auction and o.flip then
+    if o.auction then
         if o.total > GetMoney() then return fail("You do not have enough gold for this. Press to check again.") end
         o.at = GetTime()
         S.state, S.pending = "buying", o
@@ -901,7 +935,8 @@ local function pressed()
         S.state, S.pending = "posting", o
         watchdog("posting", "No answer about that post. Check the Auctions tab. Press to continue.")
         status("Posting...")
-        local confirm = AH.PostCommodity(o.loc, o.duration, o.qty, o.unit)
+        local confirm
+        if o.item then confirm = AH.PostItem(o.loc, o.duration, o.qty, nil, o.unit) else confirm = AH.PostCommodity(o.loc, o.duration, o.qty, o.unit) end
         if confirm and S.state == "posting" then
             S.state = "confirm"
             if StaticPopup_Hide then StaticPopup_Hide("AUCTION_HOUSE_POST_WARNING") end
@@ -958,14 +993,16 @@ end
 -- The listings of that item: buy the one with the most profit, if it is still there.
 local function itemSearchResults(itemKey)
     local row = S.queue[S.index]
-    if S.state ~= "loading" or not row or not row.flip or not row.key2 then return end
+    if S.state ~= "loading" or not row or not row.key2 then return end
     if type(itemKey) == "table" and itemKey.itemID ~= row.id then return end
+    if row.item then return makeOffer() end
+    if not row.flip then return end
     local each = row.value / row.qty
     local best
     for i = 1, AH.GetNumItemSearchResults(row.key2) do
         local r = AH.GetItemSearchResultInfo(row.key2, i)
         if r and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem and not r.containsAccountItem then
-            local q = r.quantity or 1
+            local q = 1 -- r.quantity counts identical auctions; one purchase is one item
             local profit = floor(each * q) - r.buyoutAmount
             local need = row.flip == "dust" and max(db.set.minProfit, r.buyoutAmount * 0.3) or 100
             if profit >= need and r.buyoutAmount <= (row.flip == "dust" and min(budget(), GetMoney()) or GetMoney()) and (not best or profit > best.profit) then
@@ -982,10 +1019,10 @@ end
 
 local function itemPurchased(auctionID)
     local o = S.pending
-    if not o or not o.flip or not o.auction or (type(auctionID) == "number" and auctionID ~= o.auction) then return end
+    if not o or o.cancel or not o.auction or (type(auctionID) == "number" and auctionID ~= o.auction) then return end
     S.pending = nil
     ns.bought(o)
-    say(("bought %s for %s (%s flip)."):format(ns.name(o.id), money(o.total), o.flip == "vendor" and "vendor" or "disenchant"))
+    say(("bought %s for %s%s."):format(ns.name(o.id), money(o.total), o.flip == "vendor" and " (vendor flip)" or o.flip and " (disenchant flip)" or ""))
     if S.state == "buying" or S.state == "unknown" then moveOn("bought") end
 end
 
@@ -1134,6 +1171,7 @@ function E.ADDON_LOADED(name)
     db = GoldScoutDB
     db.set, db.markets, db.notGoods, db.errors = db.set or {}, db.markets or {}, db.notGoods or {}, db.errors or {}
     db.report, db.snap, db.plan = nil, nil, nil
+    if not db.singles then db.notGoods, db.singles = {}, true end
     if (db.version or 1) < 2 then db.set, db.version = {}, 2 end -- version 1 rules lost gold in testing
     for k, v in pairs(DEFAULTS) do if db.set[k] == nil then db.set[k] = v end end
     -- Holding is now off unless you turn it on yourself (your choice, Dec 18).
@@ -1256,7 +1294,10 @@ local function askOne()
     local key = AH.MakeItemKey(w.id)
     local info = AH.GetItemKeyInfo(key)
     if not info then return end
-    if not info.isCommodity then db.notGoods[w.id] = true return end
+    if not info.isCommodity then
+        if not singleItem(w.id) then db.notGoods[w.id] = true end
+        return
+    end
     S.watching = w.id
     AH.SendSearchQuery(key, SORT, false)
     status(("Watching live prices: %s (%d of %d). A sound plays when there is a deal."):format(ns.name(w.id), S.watchIndex, min(SINGLE, #S.watch)))
@@ -1706,7 +1747,8 @@ ns.SETTINGS = {
     { "hold", "Hold below normal", "Off: posts right away. Above 0%: waits while prices are low", 0, 1, 0.05, "%" },
     { "kind", "Gold in one item type", "Most of your wealth in one type, such as herbs or ore", 0.05, 1, 0.05, "%" },
     { "exit", "Sell at a loss after", "Unsold bought items then sell at the live price, even at a loss", 0, 7, 1, "days" },
-    { "tip", "Tooltip prices", "Prices and the best use of an item on its tooltip", 0, 1, 1, "onoff" },
+    { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
+    { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
 }
 function ns.SettingText(i)
     local s = ns.SETTINGS[i]
@@ -1716,6 +1758,7 @@ function ns.SettingText(i)
     if s[7] == "money" then return ns.money(v) end
     if s[7] == "onoff" then return v == 1 and "On" or "Off" end
     if s[7] == "days" then return v == 0 and "Never" or v == 1 and "1 day" or v .. " days" end
+    if s[7] == "tip" then return ({ [0] = "Off", "Full", "Short" })[v] end
     if s[7] == "length" then return ({ "Short", "Medium", "Long" })[v] end
     return tostring(v)
 end
@@ -1809,7 +1852,7 @@ local function verdict(id, bound)
 end
 ns.Verdict = verdict
 
-local GOLD, DIM, GREEN = "|cffe8b94a", "|cff9a9488", "|cff86d186"
+local GOLD, DIM, GREEN, RED, AMBER = "|cffe8b94a", "|cff9a9488", "|cff86d186", "|cffff7b6b", "|cffffc266"
 local SAY = {
     ah = "Best: sell on the auction house",
     vendor = "Best: sell to a vendor",
@@ -1827,31 +1870,91 @@ local function isBound(tt)
     return false
 end
 
+-- Is the lowest price cheap, fair or expensive against the usual price?
+local function rating(low, usual)
+    if not (low and usual and usual > 0) then return nil end
+    local r = low / usual
+    if r <= 0.85 then return GREEN .. ("Cheap now: %d%% under its usual price"):format(floor((1 - r) * 100 + 0.5)) .. "|r", "cheap" end
+    if r >= 1.15 then return RED .. ("Expensive now: %d%% over its usual price"):format(floor((r - 1) * 100 + 0.5)) .. "|r", "expensive" end
+    return DIM .. "Fair price now|r", "fair"
+end
+ns.Rating = rating
+
+-- The last 7 days, from the app: lowest and highest daily market price, and the change in percent.
+local function week(id)
+    local t = data and data.tip and data.tip[id]
+    if not (t and t[4] and t[4] > 0) then return nil end
+    return t[4], t[5], t[6] or 0
+end
+
+-- Recipes you know that use this item, with what one craft earns. Built once per price file.
+local usedIn, usedFor
+local function recipesUsing(id)
+    if usedFor ~= data then
+        usedIn, usedFor = {}, data
+        for _, c in ipairs(data and data.crafts or {}) do
+            for mat in (c[8] or ""):gmatch("(%d+):%d+") do
+                mat = tonumber(mat)
+                usedIn[mat] = usedIn[mat] or {}
+                table.insert(usedIn[mat], { c[1], c[3] })
+            end
+        end
+        for _, l in pairs(usedIn) do table.sort(l, function(a, b) return a[2] > b[2] end) end
+    end
+    return usedIn[id]
+end
+
+local function bagCount(id)
+    local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id) or GetItemCount and GetItemCount(id) or 0
+    return type(n) == "number" and n or 0
+end
+
 local function addLines(tt, id)
     if not db or db.set.tip == 0 or not id or tt.gsDone == id then return end
     tt.gsDone = id
-    local v = verdict(id, isBound(tt))
+    local bound = isBound(tt)
+    local v = verdict(id, bound)
     if not v then return end
-    local m = ns.money
+    local m, full = ns.money, db.set.tip == 1
     if v.low or v.usual then
         tt:AddDoubleLine(GOLD .. "GoldScout|r  lowest " .. (v.low and m(v.low) or "?"), "usual " .. (v.usual and m(v.usual) or "?"), 1, 1, 1, 1, 1, 1)
     else
         tt:AddLine(GOLD .. "GoldScout|r  no auction price")
     end
-    if v.sold then
-        tt:AddLine(DIM .. (v.sold >= 1 and ("About %s sold a day"):format(v.sold >= 100 and floor(v.sold) or floor(v.sold * 10 + 0.5) / 10) or "Fewer than 1 sold a day: slow to sell") .. "|r")
+    if full then
+        local rate = not bound and rating(v.low, v.usual)
+        if rate then tt:AddLine(rate) end
+        local lo, hi, change = week(id)
+        if lo then
+            local word = change >= 5 and (GREEN .. "rising " .. change .. "%|r") or change <= -5 and (RED .. "falling " .. -change .. "%|r") or "steady"
+            tt:AddLine(DIM .. ("7 days: %s to %s, |r%s"):format(m(lo), m(hi), word))
+        end
+        if v.sold then
+            tt:AddLine(DIM .. (v.sold >= 1 and ("About %s sold a day"):format(v.sold >= 100 and floor(v.sold) or floor(v.sold * 10 + 0.5) / 10) or "Fewer than 1 sold a day: slow to sell") .. "|r")
+        end
+        local own = market and market.owned and market.owned[id]
+        if own and own.qty and own.qty > 0 then
+            tt:AddLine(DIM .. ("You paid %s each for %d"):format(m(floor(own.cost / own.qty)), own.qty) .. "|r")
+        end
+        local parts = {}
+        if v.vendor then parts[#parts + 1] = "vendor " .. m(v.vendor) end
+        if v.de then
+            parts[#parts + 1] = "disenchant " .. m(v.de) .. (v.canDE and "" or (" (needs Enchanting %d)"):format(v.deNeed or 0))
+        end
+        if #parts > 0 then tt:AddLine(DIM .. table.concat(parts, ", ") .. "|r") end
+        local used = recipesUsing(id)
+        if used then
+            local names = {}
+            for i = 1, min(2, #used) do names[i] = ("%s (+%s)"):format(ns.name(used[i][1]), m(used[i][2])) end
+            tt:AddLine(DIM .. "Used in your recipes: |r" .. table.concat(names, ", ") .. (#used > 2 and DIM .. (" and %d more|r"):format(#used - 2) or ""), 1, 1, 1, true)
+        end
     end
-    local own = market and market.owned and market.owned[id]
-    if own and own.qty and own.qty > 0 then
-        tt:AddLine(DIM .. ("You paid %s each for %d"):format(m(floor(own.cost / own.qty)), own.qty) .. "|r")
+    if v.how then
+        -- The verdict, with what all the ones in your bags would bring.
+        local n = bagCount(id)
+        local total = n > 1 and (" %s for your %d"):format(m(v.best * n), n) or (" " .. m(v.best))
+        tt:AddLine(GREEN .. SAY[v.how] .. ":|r" .. total)
     end
-    local parts = {}
-    if v.vendor then parts[#parts + 1] = "vendor " .. m(v.vendor) end
-    if v.de then
-        parts[#parts + 1] = "disenchant " .. m(v.de) .. (v.canDE and "" or (" (needs Enchanting %d)"):format(v.deNeed or 0))
-    end
-    if #parts > 0 then tt:AddLine(DIM .. table.concat(parts, ", ") .. "|r") end
-    if v.how then tt:AddLine(GREEN .. SAY[v.how] .. "|r") end
     tt:Show()
 end
 ns.TooltipLines = addLines
@@ -1865,21 +1968,23 @@ end
 local function hook(tt)
     if not tt or tt.gsHooked then return end
     tt.gsHooked = true
-    tt:HookScript("OnTooltipCleared", function(self) self.gsDone = nil end)
-    if not (TooltipDataProcessor and Enum.TooltipDataType) then
-        tt:HookScript("OnTooltipSetItem", function(self) ns.guard(addLines)(self, idOf(self)) end)
+    pcall(tt.HookScript, tt, "OnTooltipCleared", function(self) self.gsDone = nil end)
+    -- Classic-based clients (WoW Forever) fill item tooltips the old way; the data processor exists there
+    -- but never runs. Hook both; gsDone stops double lines.
+    if tt.HasScript and tt:HasScript("OnTooltipSetItem") then
+        pcall(tt.HookScript, tt, "OnTooltipSetItem", function(self) ns.guard(addLines)(self, idOf(self)) end)
     end
 end
 
 function ns.HookTooltips()
-    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
+    if C_TooltipInfo and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.guard(function(tt, d)
             if tt == GameTooltip or tt == ItemRefTooltip or tt == ShoppingTooltip1 or tt == ShoppingTooltip2 then
                 addLines(tt, idOf(tt, d))
             end
         end))
     end
-    for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do hook(tt) end
+    for _, tt in ipairs({ GameTooltip, ItemRefTooltip, ShoppingTooltip1, ShoppingTooltip2 }) do hook(tt) end
 end
 end
 do
@@ -2118,5 +2223,188 @@ function ns.ShopImport()
     ns.Shop()
     status(added > 0 and ("Imported %d list%s. Use < and > to switch lists."):format(added, added == 1 and "" or "s")
         or "Nothing new to import. GoldScout reads Auctionator's shopping lists and TSM's groups when those addons are on.")
+end
+end
+do
+-- ---------------------------------------------------------------- today
+-- The Today tab: first steps for a new user, then every way GoldScout sees to make gold right now,
+-- best first. Clicking a line opens the tab that does it. Also: why a deal is a deal, and an alert when
+-- a strong one appears. Merged into Core.lua (build.py), so it reads Core's locals.
+
+local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
+
+-- First steps. Each is done for good once it has happened.
+local function steps()
+    db.guide = db.guide or {}
+    local g = db.guide
+    g.prices = g.prices or data ~= nil
+    g.scan = g.scan or (db.lastScan or 0) > 0 or S.scanned ~= nil
+    g.buy = g.buy or (market and (market.spent or 0) > 0)
+    g.sale = g.sale or (market and (market.earned or 0) > 0)
+    g.scan = g.scan or g.buy -- the app's deals can be bought without a scan
+    local list = {
+        { "prices", "Load prices: start the GoldScout app, press Get prices, then type /reload here", nil },
+        { "scan", "Open the auction house and press Scan (top right)", nil },
+        { "buy", "Buy your first deal: open the Buy tab and press the big button", "buy" },
+        { "sale", "Sell it: collect your mail, open the Sell tab and press the big button", "sell" },
+    }
+    local out, open = {}, false
+    for i, s in ipairs(list) do
+        local done = g[s[1]] and true or false
+        out[#out + 1] = { step = i, done = done, text = s[2], tab = s[3], now = not done and not open }
+        if not done then open = true end
+    end
+    return out, not open
+end
+
+-- How risky a deal is, in one word, and why. Uses what the row already knows.
+function ns.Explain(row)
+    if not row then return nil end
+    local lines = {}
+    local each = row.qty and row.qty > 0 and row.total and floor(row.total / row.qty)
+    if row.flip == "vendor" then
+        return "No risk", { "A vendor pays more for this than its auction price.", "Buy it, then sell it to any vendor. No waiting for a buyer." }
+    elseif row.flip == "dust" then
+        return "Medium risk", { "Disenchanting it gives materials worth more than its price.",
+            "What you get is random: the profit is an average over many items.", "You then have to sell the materials." }
+    elseif row.kind == 2 then
+        return "Low risk", { "Essences can be combined or split in your bags.", "The other size sells for more than this one costs, after the 5% cut." }
+    end
+    if each and row.normal then
+        lines[#lines + 1] = ("You pay about %s each. It usually sells for %s."):format(money(each), money(row.normal))
+    end
+    local days
+    if row.sold and row.sold > 0 and row.qty then
+        days = row.qty / row.sold
+        lines[#lines + 1] = days < 0.1 and ("About %d sell a day: yours are a small part of one day's sales."):format(row.sold)
+            or ("About %d sell a day: yours are about %s of sales."):format(row.sold, days < 1 and floor(days * 24 + 0.5) .. " hours" or floor(days * 10 + 0.5) / 10 .. " days")
+    end
+    local risk
+    if row.won then
+        risk = "Low risk"
+        lines[#lines + 1] = ("You made %s on this item before."):format(money(row.won))
+    elseif row.kind == 1 then
+        risk = "Medium risk"
+        lines[#lines + 1] = "It is listed well under its price of the last 3 days, and the market is not falling."
+    elseif row.strong then
+        risk = "Low risk"
+        lines[#lines + 1] = "Other sellers are at their normal price, so it should sell at the usual price."
+    else
+        risk = "Higher risk"
+        lines[#lines + 1] = "Other sellers have dropped their prices too. It may take days to get back to the usual price."
+    end
+    if row.sold and row.sold < 50 then
+        lines[#lines + 1] = "Few sell each day, so expect to wait for a buyer."
+        if risk == "Low risk" and not row.won then risk = "Medium risk" end
+    elseif days and days > 1 and risk == "Low risk" then
+        risk = "Medium risk"
+    end
+    lines[#lines + 1] = "GoldScout never posts it below what you paid, unless you allow that in Settings."
+    return risk, lines
+end
+
+-- An alert when a strong deal shows up: a sound and a line in chat, once per deal.
+local alerted = {}
+function ns.Alert(list)
+    local least = db.set.alert or 0
+    if least <= 0 or not S.open then return end
+    local best
+    for _, row in ipairs(list) do
+        local k = row.key or row.id
+        if not row.note and (row.profit or 0) >= least and not alerted[k] and (row.flip or row.strong or row.kind == 1 or row.kind == 2 or row.won) then
+            alerted[k] = true
+            if not best or row.profit > best.profit then best = row end
+        end
+    end
+    if not best then return end
+    if PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT.AUCTION_WINDOW_OPEN or 5274, "Master") end
+    say(("deal: %s, about +%s. Open the Buy tab."):format(ns.name(best.id), money(best.profit)))
+    S.alertAt = GetTime()
+end
+
+local function stockWorth()
+    local sum, n = 0, 0
+    for id, own in pairs(market.owned or {}) do
+        local left = (own.qty or 0) - (own.posted or 0)
+        if left > 0 then
+            local _, usual = ns.Quote(id)
+            local each = max(usual or 0, own.qty > 0 and own.cost / own.qty or 0)
+            sum, n = sum + floor(left * each * (1 - db.set.cut)), n + 1
+        end
+    end
+    return sum, n
+end
+
+-- Builds the Today list. Works anywhere; with the auction house open the Buy numbers are live.
+function ns.Today()
+    S.mode = "today"
+    S.token, S.state, S.offer = S.token + 1, "idle", nil
+    local rows = {}
+    local guide, complete = steps()
+    if not db.guideDone then
+        if complete then db.guideDone = true else for _, s in ipairs(guide) do rows[#rows + 1] = s end end
+    end
+    local moves = {}
+    local function move(gold, text, tab, id, tip)
+        moves[#moves + 1] = { gold = gold, text = text, tab = tab, id = id, tip = tip }
+    end
+    if data then
+        -- deals: what fits your gold, best first
+        local book = {}
+        for id, tiers in pairs(S.book) do book[id] = tiers end
+        if GetServerTime() - data.time < PLAN_AGE then
+            for id, d in pairs(data.deals) do if not S.done[id] and not book[id] then book[id] = { { d[1], d[2] } } end end
+        end
+        local left, sum, n, top = budget(), 0, 0, nil
+        for _, row in ipairs(Market.deals(book, data, options())) do
+            if row.total <= left then
+                left, sum, n = left - row.total, sum + row.profit, n + 1
+                top = top or row
+            end
+        end
+        if n > 0 then
+            move(sum, ("Buy %d deal%s: about +%s if all sell. Best: %s"):format(n, n == 1 and "" or "s", money(sum), ns.name(top.id)), "buy", top.id,
+                "Deals are checked at the live price before you can buy. Prices here are up to an hour old.")
+        end
+        local fsum, fn = 0, 0
+        for _, x in ipairs(S.flips or {}) do if not S.done["flip:" .. x.id .. ":" .. (x.link or "")] then fsum, fn = fsum + x.profit, fn + 1 end end
+        if fn > 0 then move(fsum, ("%d vendor or disenchant flip%s from your last scan: about +%s"):format(fn, fn == 1 and "" or "s", money(fsum)), "buy", nil, "These go fast. Scan again if the scan is old.") end
+        -- crafts: the best recipe you know, for as many as sell in a day
+        local me, best = UnitName("player") or "", nil
+        for _, c in ipairs(data.crafts or {}) do
+            if c[7] and c[7]:find(me, 1, true) and c[3] > 0 then
+                local count = max(1, min(5, floor((c[5] or 0) * db.set.share)))
+                local g = c[3] * count
+                if not best or g > best.g then best = { g = g, id = c[1], count = count, each = c[3], sold = c[5] } end
+            end
+        end
+        if best then
+            move(best.g, ("Craft %d x %s: +%s each, about %d sell a day"):format(best.count, ns.name(best.id), money(best.each), best.sold), "craft", best.id,
+                "Profit is after the 5% cut, with materials at today's lowest price. Deposits are not included.")
+        end
+    end
+    local worth, kinds = stockWorth()
+    if kinds > 0 then
+        move(worth, ("Post %d item%s you bought: about %s after the cut"):format(kinds, kinds == 1 and "" or "s", money(worth)), "sell", nil, "Collect your mail first. Items post at the live price or your break-even, whichever is higher.")
+    end
+    local posted = 0
+    for _, own in pairs(market.owned or {}) do if (own.posted or 0) > 0 then posted = posted + 1 end end
+    if posted > 0 then move(0, ("Check your %d posted item%s for undercuts"):format(posted, posted == 1 and "" or "s"), "posted", nil, "The Posted tab says when cancelling is worth losing the deposit.") end
+    local zone, hour
+    for z, v in pairs(db.farms or {}) do if not hour or v.hour > hour then zone, hour = z, v.hour end end
+    if zone then
+        move(floor(hour), ("Farm in %s: you measured about %s an hour there"):format(zone, money(floor(hour))), "earn", nil, "Measured with the farm timer on the Farm tab.")
+    else
+        move(0, "Farm: see what to gather at your level, and time your gold per hour", "earn", nil, "The Farm tab lists goods for your level and professions with today's prices.")
+    end
+    table.sort(moves, function(a, b) return a.gold > b.gold end)
+    for _, m in ipairs(moves) do rows[#rows + 1] = m end
+    for i, r in ipairs(rows) do r.i = i; r.icon = r.icon or COIN end
+    S.today = rows
+    local age = data and floor((GetServerTime() - data.time) / 60)
+    status(not data and (ns.dataNote or "No prices yet. Start the GoldScout app and press Get prices, then type /reload.")
+        or not db.guideDone and "New here? Do the numbered steps from the top. Click a line to go to its tab."
+        or ("Today's ways to make gold, best first (prices %s old). Click a line to go there."):format(age < 120 and age .. " min" or floor(age / 60) .. " h"))
+    if ns.Refresh then ns.Refresh() end
 end
 end

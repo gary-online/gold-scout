@@ -1,0 +1,22 @@
+# Builds GoldScout.exe (no Python needed) and the addon zip when a version tag such as v4.1.0 is pushed.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyinstaller
+      - run: python tools/build.py
+      - run: pyinstaller --onefile --windowed --name GoldScout app/goldscout.py
+      - run: Compress-Archive -Path addon/GoldScout -DestinationPath GoldScout-addon.zip
+        shell: pwsh
+      - run: gh release create $env:GITHUB_REF_NAME dist/GoldScout.exe GoldScout-addon.zip --generate-notes
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }

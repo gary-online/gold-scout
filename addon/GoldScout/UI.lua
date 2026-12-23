@@ -255,7 +255,8 @@ end
 
 local _, ns = ...
 local S, money = ns.S, ns.money
-local ROWS, ROW_H, W, H = 10, 30, 560, 520
+local ROWS, ROW_H, W, H = 10, 30, 606, 520
+local cols = { { 8, 252, "LEFT" }, { 264, 64, "RIGHT" }, { 332, 120, "RIGHT" }, { 456, 122, "RIGHT" } }
 local GOLD, DIM = { 0.91, 0.73, 0.29 }, { 0.62, 0.60, 0.55 }
 local f
 
@@ -308,6 +309,7 @@ local TAB_TIP = {
     earn = "Ways to make gold now, and a farming timer.",
     settings = "Change how GoldScout buys and sells.",
     craft = "Recipes you know that make a profit at today's prices.",
+    today = "Your plan: first steps, then every way to make gold now, best first.",
     shop = "Shopping lists: search any item, keep lists, buy what is missing.",
 }
 local HELP = {
@@ -335,6 +337,10 @@ local HELP = {
         "Materials are counted at today's lowest auction price, the item at its typical price, after the 5% cut.",
         "Deposits are not included, and '*' means a vendor material whose price is estimated.",
         "Hover a row for its materials. Buy them, craft, then sell the items from the Sell tab (mark them SELL in Bags)." },
+    today = { "Today tab", "Start here. New users see four numbered steps; do them from the top.",
+        "Below the steps is every way GoldScout sees to make gold right now, best first, with the gold it expects.",
+        "Click a line to open the tab that does it. Hover a line for more.",
+        "The numbers are estimates from prices up to an hour old. Every buy is checked at the live price first." },
     shop = { "Shop tab", "1. Type an item name in the box and press Enter to search the auction house.",
         "2. Click a result to add one stack to the list shown. < and > switch lists; New makes one.",
         "3. Press the big button (or your key) to buy what is still missing. Your bags are counted.",
@@ -392,16 +398,18 @@ local function build()
 
     f.tabs = {}
     local x = 10
-    for _, t in ipairs({ { "buy", "Buy" }, { "sell", "Sell" }, { "posted", "Posted" }, { "bags", "Bags" }, { "shop", "Shop" }, { "results", "Results" }, { "market", "Market" }, { "earn", "Earn" }, { "craft", "Craft" }, { "settings", "Settings" } }) do
+    for _, t in ipairs({ { "today", "Today" }, { "buy", "Buy" }, { "sell", "Sell" }, { "posted", "Posted" }, { "bags", "Bags" }, { "shop", "Shop" }, { "results", "Results" }, { "market", "Market" }, { "earn", "Farm" }, { "craft", "Craft" }, { "settings", "Settings" } }) do
         local b = button(f, t[2], 52, 24, function()
             if S.state == "quoting" or S.state == "buying" or S.state == "posting" or S.state == "cancelling" then return end
             S.tab = t[1]
             if f.help:IsShown() then ns.ToggleHelp(true) end -- the help follows the tab
-            if t[1] == "buy" then ns.BuildBuy() elseif t[1] == "sell" then ns.BuildSell() elseif t[1] == "posted" then ns.BuildPosted() elseif t[1] == "bags" then ns.Bags() elseif t[1] == "earn" then ns.Earn() elseif t[1] == "craft" then ns.Crafts()
+            if t[1] == "today" then ns.Today() elseif t[1] == "buy" then ns.BuildBuy() elseif t[1] == "sell" then ns.BuildSell() elseif t[1] == "posted" then ns.BuildPosted() elseif t[1] == "bags" then ns.Bags() elseif t[1] == "earn" then ns.Earn() elseif t[1] == "craft" then ns.Crafts()
             elseif t[1] == "shop" then S.found = nil; ns.Shop() elseif t[1] == "market" then ns.Market() elseif t[1] == "settings" then ns.Settings() else ns.Results() end
         end)
         b:SetPoint("TOPLEFT", x, -42)
         b.key = t[1]
+        f.tabOf = f.tabOf or {}
+        f.tabOf[t[1]] = b
         b.mark = fill(b, "OVERLAY", GOLD[1], GOLD[2], GOLD[3], 1)
         b.mark:SetPoint("BOTTOMLEFT", 2, 1)
         b.mark:SetPoint("BOTTOMRIGHT", -2, 1)
@@ -424,7 +432,6 @@ local function build()
     f.list:SetPoint("TOPLEFT", 10, -72)
     f.list:SetPoint("BOTTOMRIGHT", -10, 34)
     f.heads = {}
-    local cols = { { 8, 230, "LEFT" }, { 242, 60, "RIGHT" }, { 306, 110, "RIGHT" }, { 420, 112, "RIGHT" } }
     for i, c in ipairs(cols) do
         local h = label(f.list, "GameFontDisableSmall", c[3])
         h:SetPoint("TOPLEFT", c[1], -2)
@@ -506,6 +513,11 @@ local function build()
                 if mouse == "RightButton" then return ns.ShopRemove(self.index) end
                 return ns.Select(self.index)
             end
+            if S.mode == "today" then
+                local d = S.today[self.index]
+                if d and d.tab and f.tabOf[d.tab] then f.tabOf[d.tab]:Click() end
+                return
+            end
             if S.mode == "bags" then ns.ToggleSell(self.index) elseif S.mode == "earn" or S.mode == "craft" then return else ns.Select(self.index) end
         end))
         r:EnableMouseWheel(true)
@@ -515,6 +527,17 @@ local function build()
             ns.Refresh()
         end))
         r:SetScript("OnEnter", function(self)
+            if S.mode == "today" then
+                local d = S.today[self.index]
+                if not d then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(d.step and ("Step " .. d.step) or "Today", GOLD[1], GOLD[2], GOLD[3])
+                GameTooltip:AddLine(d.text, 1, 1, 1, true)
+                if d.tip then GameTooltip:AddLine(d.tip, 0.62, 0.6, 0.55, true) end
+                if d.tab then GameTooltip:AddLine("Click to open that tab.", 0.5, 0.9, 0.5) end
+                GameTooltip:Show()
+                return
+            end
             if not self.id or self.id == 0 then return end
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             GameTooltip:SetItemByID(self.id)
@@ -539,6 +562,16 @@ local function build()
                 GameTooltip:AddLine(("Essence trade: right-click to turn every %d into %d %s, then sell those."):format(b.convert[2], b.convert[3], ns.name(b.convert[1])), 1, 0.65, 0.3, true)
             end
             if b and b.kind == 1 then GameTooltip:AddLine(" "); GameTooltip:AddLine("Market flip: 20% or more under its typical price of the last 3 days. Sell it at that typical price.", 0.5, 1, 0.83, true) end
+            if S.mode == "buy" and ns.Explain then
+                local br
+                for _, x in ipairs(S.queue) do if x.i == self.index then br = x break end end
+                local risk, why = ns.Explain(br)
+                if risk then
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddLine("Why this is a deal: " .. risk, GOLD[1], GOLD[2], GOLD[3])
+                    for _, w in ipairs(why) do GameTooltip:AddLine(w, 1, 1, 1, true) end
+                end
+            end
             if S.mode == "shop" and not S.found then
                 local sr = S.queue[self.index]
                 if sr then
@@ -591,7 +624,7 @@ local function build()
     f.message:SetPoint("BOTTOMRIGHT", -2, 44)
     f.message:SetHeight(46) -- room for three lines
     f.message:SetWordWrap(true)
-    f.go = button(f.list, "", 358, 36, function() GoldScout_Press() end)
+    f.go = button(f.list, "", 404, 36, function() GoldScout_Press() end)
     f.go:SetPoint("BOTTOMLEFT", 0, 4)
     f.less = button(f.list, "-", 40, 36, function() ns.Amount(false) end)
     f.less:SetPoint("LEFT", f.go, "RIGHT", 6, 0)
@@ -606,8 +639,8 @@ local function build()
     f.sets = {}
     for i, t in ipairs(ns.SETTINGS) do
         local r = CreateFrame("Frame", nil, f.list)
-        r:SetSize(W - 20, 32)
-        r:SetPoint("TOPLEFT", 0, -2 - (i - 1) * 33)
+        r:SetSize(W - 20, 30)
+        r:SetPoint("TOPLEFT", 0, -1 - (i - 1) * 31)
         local name, info = label(r, "GameFontNormal"), label(r, "GameFontDisableSmall")
         name:SetPoint("TOPLEFT", 4, -2)
         name:SetText(t[2])
@@ -658,7 +691,7 @@ local function build()
     end)
 end
 
-function ns.List() return S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
+function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
 
 -- On the Buy tab, show only deals whose live price was checked and is still good.
 local HIDE = { gone = true, crowded = true, ["too small"] = true, ["not a trade good"] = true, falling = true, ["type full"] = true, learned = true }
@@ -700,6 +733,7 @@ function ns.Refresh()
     local buy, results, bags, passive, posted = S.mode == "buy", S.mode == "results", S.mode == "bags", ns.Passive(), S.mode == "posted"
     local list, earn, settings, craft = ns.List(), S.mode == "earn", S.mode == "settings", S.mode == "craft"
     local shop, found = S.mode == "shop", S.mode == "shop" and S.found ~= nil
+    local today = S.mode == "today"
     -- The Shop tab's toolbar takes the top line, so its list starts one line lower and shows one row less.
     local top = shop and 28 or 0
     f.shopbar:SetShown(shop)
@@ -709,7 +743,7 @@ function ns.Refresh()
     end
     for _, h in ipairs(f.heads) do h:SetPoint("TOPLEFT", h.x, -2 - top) end
     for i, r in ipairs(f.rows) do r:SetPoint("TOPLEFT", 0, -18 - top - (i - 1) * ROW_H) end
-    for i, t in ipairs(found and { "Item", "Listed", "Lowest", "" } or shop and { "Item", "Want / have", "You pay", "Max each" } or settings and { "", "", "", "" } or earn and { "Item", "How", "Lowest", "Usual" } or bags and { "Item", "Units", "Usual price", "All of it" } or results and { "Item", "Bought", "Sold", "Result" } or posted and { "Item", "Units", "Your price", "Cheapest other" } or craft and { "Item", "Sold a day", "Materials", "Profit" } or buy and { "Item", "Units", "You pay", "Profit" } or { "Item", "Units", "Price each", "Normal" }) do f.heads[i]:SetText(t) end
+    for i, t in ipairs(today and { "What to do", "", "", "Gold" } or found and { "Item", "Listed", "Lowest", "" } or shop and { "Item", "Want / have", "You pay", "Max each" } or settings and { "", "", "", "" } or earn and { "Item", "How", "Lowest", "Usual" } or bags and { "Item", "Units", "Usual price", "All of it" } or results and { "Item", "Bought", "Sold", "Result" } or posted and { "Item", "Units", "Your price", "Cheapest other" } or craft and { "Item", "Sold a day", "Materials", "Profit" } or buy and { "Item", "Units", "You pay", "Profit" } or { "Item", "Units", "Price each", "Normal" }) do f.heads[i]:SetText(t) end
     f.list:SetShown(S.mode ~= "market")
     f.market:SetShown(S.mode == "market")
     local from = buy and S.queue or list
@@ -722,7 +756,17 @@ function ns.Refresh()
         local d = list[n]
         r:SetShown(d ~= nil and not (shop and i == ROWS))
         r.index, r.id = d and not passive and d.i or n, d and d.id
-        if d then
+        if d and today then
+            r.index, r.id = n, nil
+            r.icon:SetTexture(d.id and C_Item.GetItemIconByID(d.id) or d.icon)
+            r.cell[1]:SetWidth(W - 150)
+            r.cell[1]:SetText(d.step and ((d.done and "|cff7fd67fDone|r  " or d.now and "|cffe8b94aStep " .. d.step .. "|r  " or "|cff8a8478Step " .. d.step .. "|r  ") .. d.text) or d.text)
+            r.cell[2]:SetText(""); r.cell[3]:SetText("")
+            r.cell[4]:SetText(d.step and "" or d.gold > 0 and money(d.gold) or "")
+            r.bg:SetColorTexture(d.now and 0.91 or 1, d.now and 0.73 or 1, d.now and 0.29 or 1, d.now and 0.18 or 0.03)
+            r:SetAlpha(d.done and 0.45 or 1)
+        elseif d then
+            r.cell[1]:SetWidth(cols[1][2] - 24)
             r.icon:SetTexture(C_Item.GetItemIconByID(d.id))
             r.cell[1]:SetText((bags and d.keep and "|cff9a9a9aKEEP|r " or d.sell and "|cff7fd67fSELL|r " or buy and d.kind == 1 and "|cff7fffd4FLIP|r " or buy and d.kind == 2 and "|cffffa64dCONVERT|r " or buy and d.flip == "vendor" and "|cff7fd6ffVENDOR|r " or buy and d.flip == "dust" and "|cffc89cffDUST|r " or buy and d.won and "|cffffd100WIN|r " or d.why and "|cff9ecbffAI|r " or d.strong and "|cff7fd67f+|r " or "") .. ns.name(d.id))
             r.cell[2]:SetText(earn and d.kind or results and d.farmed and "farmed" or d.qty or "")
@@ -806,6 +850,8 @@ function ns.Show()
         if S.open and AuctionHouseFrame then f:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 8, 0) else f:SetPoint("CENTER", 0, 40) end
     end
     f:Show()
+    -- Away from the auction house the Buy tab has nothing to do, so start on the plan for today.
+    if not S.open and (S.tab == nil or S.tab == "buy") and ns.Today then S.tab = "today"; ns.Today() end
     ns.Refresh()
 end
 function ns.Visible() return f ~= nil and f:IsShown() end

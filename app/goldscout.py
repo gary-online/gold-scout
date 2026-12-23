@@ -22,7 +22,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-VERSION = "3.2"
+VERSION = "3.3"
 PRICES = "https://umbralmarket.com/api/forever/v1"
 CREDIT_URL = "https://umbralmarket.com/forever"
 CLAUDE_URL = "https://api.anthropic.com/v1/messages"
@@ -35,6 +35,7 @@ DAY, HOUR = 86400, 3600
 
 # The buying rule. These numbers were chosen by testing on past Horde prices.
 ROI, CUT = 0.15, 0.05
+MIN_SLOW = 5  # goods and recipes that sell 5 to 50 a day: careful rule only (tested Dec 2026: 11 trades, 10 won)
 MIN_SOLD, MIN_RATE, MIN_PRICE = 50, 0.30, 20  # units a day, share of listings that sell, copper
 TREND, HEALTH = 0.90, 0.75
 MAX_RISE, MAX_OVER_SALES = 1.15, 1.25  # limits against the two-week price and the average sale
@@ -43,7 +44,7 @@ GEAR = (2, 4)  # weapons and armor: one item ID has many prices
 # Market flips: buy at least 20% under the typical price of the last 3 days. Tested on two weeks of
 # hourly Horde prices: about +11% to +13% a trade on average. Only when the price is not falling
 # (now at least 90% of the 2-week typical price) and at most 2 days of sales are listed.
-FLIP_ROI, FLIP_TREND, FLIP_SUPPLY = 0.20, 0.90, 2.0
+FLIP_ROI, FLIP_TREND, FLIP_SUPPLY = 0.20, 0.90, 4.0
 # Enchanting essences: 3 lesser make 1 greater, and 1 greater splits into 3 lesser.
 ESSENCES = ((10938, 10939), (10998, 11082), (11134, 11135), (11174, 11175), (16202, 16203))
 # Vendor reagents and what vendors usually charge (Classic), used only when none are on the auction house.
@@ -121,10 +122,10 @@ def analyse(items, history):
             if mid:  # one silly listing must not flatten the whole chart
                 top = 4 * statistics.median(mid)
                 hist[r[f["id"]]] = [int(min((d[0] + d[1]) / 2, top)) if d else 0 for d in line]
-        if sold < MIN_SOLD:
+        if sold < MIN_SLOW:
             continue
         v = judge(past, r[f["mkt"]]) if rate >= MIN_RATE else None
-        flip = market_flip(past, r[f["mkt"]], r[f["qty"]] or 0, sold)
+        flip = market_flip(past, r[f["mkt"]], r[f["qty"]] or 0, sold) if sold >= MIN_SOLD else None
         # When both rules apply, use the one that allows the higher buying price.
         if flip and v and v[0] >= MIN_PRICE and flip / (1 + FLIP_ROI) > min(v[0], MAX_OVER_SALES * (r[f["avg_sale"]] or 10 ** 9)) / (1 + ROI):
             v = None
@@ -144,13 +145,24 @@ def analyse(items, history):
                 "sold": sold, "rate": rate, "resale": v[0], "strong": v[1],
                 "daily": [(d[0], d[1]) for d in past if d][-10:]}
         prices[item["id"]] = item
+        names[item["id"]] = item["name"]
         if item["low"] and (item["strong"] or item["low"] < WEAK_MAX) and item["low"] <= int(v[0] * (1 - CUT) / (1 + ROI)):
             item["margin"] = v[0] * (1 - CUT) / item["low"] - 1
             deals.append(item)
+    # The last 7 days of every item, for tooltips: lowest and highest daily market price, and the change in percent
+    # (the last two days against the two days a week ago).
+    seven = [i for i, d in enumerate(history["days"]) if today - 7 * DAY <= d < today]
+    week = {}
+    for i in rowmap:
+        days = history["items"].get(str(i))
+        mk = [days[k][1] for k in seven if days and k < len(days) and days[k] and days[k][1]]
+        if len(mk) >= 4:
+            first, last = sum(mk[:2]) / 2, sum(mk[-2:]) / 2
+            week[i] = (min(mk), max(mk), int(round((last / first - 1) * 100)))
     convert = conversions(rowmap, typical, prices, deals)
     deals.sort(key=lambda d: (not d["strong"], -d["margin"] * d["low"] * min(d["sold"], 2000)))
     return {"prices": prices, "deals": deals[:60], "usual": usual, "now": now, "hist": hist, "names": names,
-            "convert": convert, "rows": rowmap, "typical": typical}
+            "convert": convert, "rows": rowmap, "typical": typical, "week": week}
 
 
 def market_flip(past, now_mkt, listed, sold):
@@ -340,7 +352,8 @@ def write_plan(wow, found, review, source):
     out.append("}, now = {")
     out += ["[%d]={%d,%d}," % (i, p, n) for i, (p, n) in found.get("now", {}).items()]
     out.append("}, tip = {")  # every item, gear too, for tooltips: lowest, market price, sold a day
-    out += ["[%d]={%d,%d,%d}," % (i, r[0] or 0, r[2] or 0, int(r[4] or 0)) for i, r in rows.items() if r[0] or r[2]]
+    week = found.get("week", {})
+    out += ["[%d]={%d,%d,%d,%d,%d,%d}," % ((i, r[0] or 0, r[2] or 0, int(r[4] or 0)) + week.get(i, (0, 0, 0))) for i, r in rows.items() if r[0] or r[2]]
     out.append("}, names = {")
     out += ['[%d]="%s",' % (i, clean(n, 60)) for i, n in names.items()]
     out.append("}, hist = {")

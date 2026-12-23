@@ -156,7 +156,8 @@ ns.SETTINGS = {
     { "hold", "Hold below normal", "Off: posts right away. Above 0%: waits while prices are low", 0, 1, 0.05, "%" },
     { "kind", "Gold in one item type", "Most of your wealth in one type, such as herbs or ore", 0.05, 1, 0.05, "%" },
     { "exit", "Sell at a loss after", "Unsold bought items then sell at the live price, even at a loss", 0, 7, 1, "days" },
-    { "tip", "Tooltip prices", "Prices and the best use of an item on its tooltip", 0, 1, 1, "onoff" },
+    { "alert", "Deal alert", "Sound and chat line for deals this good. 0 = off", 0, 500000, 2500, "money" },
+    { "tip", "Tooltip prices", "Full, or Short: only price and best use", 0, 2, 1, "tip" },
 }
 function ns.SettingText(i)
     local s = ns.SETTINGS[i]
@@ -166,6 +167,7 @@ function ns.SettingText(i)
     if s[7] == "money" then return ns.money(v) end
     if s[7] == "onoff" then return v == 1 and "On" or "Off" end
     if s[7] == "days" then return v == 0 and "Never" or v == 1 and "1 day" or v .. " days" end
+    if s[7] == "tip" then return ({ [0] = "Off", "Full", "Short" })[v] end
     if s[7] == "length" then return ({ "Short", "Medium", "Long" })[v] end
     return tostring(v)
 end
