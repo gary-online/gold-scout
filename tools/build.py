@@ -8,11 +8,11 @@ out.mkdir(parents=True)
 r = lambda n: (src / n).read_text(encoding="utf-8")
 for n in ("Bindings.xml", "Market.lua", "Plan.lua"):
     shutil.copy(src / n, out / n)
-merged_into_core = ("Earn.lua", "Tooltip.lua", "Shop.lua", "Today.lua")
+merged_into_core = ("Earn.lua", "Tooltip.lua", "Shop.lua", "Today.lua", "Enchant.lua")
 (out / "Core.lua").write_text(r("Core.lua") + "\n" + "".join("do\n" + r(n) + "end\n" for n in merged_into_core), encoding="utf-8")
-(out / "UI.lua").write_text("do\n" + r("MarketTab.lua") + "end\n\n" + r("UI.lua"), encoding="utf-8")
+(out / "UI.lua").write_text("do\n" + r("MarketTab.lua") + "end\n\ndo\n" + r("EnchantTab.lua") + "end\n\n" + r("UI.lua"), encoding="utf-8")
 toc = r("GoldScout.toc")
-for n in merged_into_core + ("MarketTab.lua",):
+for n in merged_into_core + ("MarketTab.lua", "EnchantTab.lua"):
     toc = toc.replace(n + "\n", "")
 (out / "GoldScout.toc").write_text(toc, encoding="utf-8")
 print("built", out)

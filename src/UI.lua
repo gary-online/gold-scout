@@ -54,6 +54,7 @@ local TAB_TIP = {
     earn = "Ways to make gold now, and a farming timer.",
     settings = "Change how GoldScout buys and sells.",
     craft = "Recipes you know that make a profit at today's prices.",
+    enchant = "Alerts when a player in chat asks for an enchant you know.",
     today = "Your plan: first steps, then every way to make gold now, best first.",
     shop = "Shopping lists: search any item, keep lists, buy what is missing.",
 }
@@ -82,6 +83,12 @@ local HELP = {
         "Materials are counted at today's lowest auction price, the item at its typical price, after the 5% cut.",
         "Deposits are not included, and '*' means a vendor material whose price is estimated.",
         "Hover a row for its materials. Buy them, craft, then sell the items from the Sell tab (mark them SELL in Bags)." },
+    enchant = { "Enchant tab", "1. Open your Enchanting window once, so GoldScout can read which enchants you know.",
+        "2. Play. When someone in chat asks for one, a popup shows who, what, and what the materials cost today.",
+        "3. Press Reply. Your whisper is put in the chat box. Read it and press Enter. GoldScout never sends anything itself.",
+        "Write the whisper yourself: click a piece like {mats} to add it, or find an item in the library to add its link.",
+        "Payment decides what {price} says. Every alert and quiet time has its own switch.",
+        "It reads English chat. Names and messages of other players are not saved." },
     today = { "Today tab", "Start here. New users see four numbered steps; do them from the top.",
         "Below the steps is every way GoldScout sees to make gold right now, best first, with the gold it expects.",
         "Click a line to open the tab that does it. Hover a line for more.",
@@ -143,12 +150,13 @@ local function build()
 
     f.tabs = {}
     local x = 10
-    for _, t in ipairs({ { "today", "Today" }, { "buy", "Buy" }, { "sell", "Sell" }, { "posted", "Posted" }, { "bags", "Bags" }, { "shop", "Shop" }, { "results", "Results" }, { "market", "Market" }, { "earn", "Farm" }, { "craft", "Craft" }, { "settings", "Settings" } }) do
-        local b = button(f, t[2], 52, 24, function()
+    for _, t in ipairs({ { "today", "Today", 47 }, { "buy", "Buy", 40 }, { "sell", "Sell", 40 }, { "posted", "Posted", 50 }, { "bags", "Bags", 42 }, { "shop", "Shop", 42 }, { "results", "Results", 52 },
+        { "market", "Market", 50 }, { "earn", "Farm", 42 }, { "craft", "Craft", 42 }, { "enchant", "Enchant", 57 }, { "settings", "Settings", 56 } }) do
+        local b = button(f, t[2], t[3], 24, function()
             if S.state == "quoting" or S.state == "buying" or S.state == "posting" or S.state == "cancelling" then return end
             S.tab = t[1]
             if f.help:IsShown() then ns.ToggleHelp(true) end -- the help follows the tab
-            if t[1] == "today" then ns.Today() elseif t[1] == "buy" then ns.BuildBuy() elseif t[1] == "sell" then ns.BuildSell() elseif t[1] == "posted" then ns.BuildPosted() elseif t[1] == "bags" then ns.Bags() elseif t[1] == "earn" then ns.Earn() elseif t[1] == "craft" then ns.Crafts()
+            if t[1] == "today" then ns.Today() elseif t[1] == "enchant" then ns.EnchTab() elseif t[1] == "buy" then ns.BuildBuy() elseif t[1] == "sell" then ns.BuildSell() elseif t[1] == "posted" then ns.BuildPosted() elseif t[1] == "bags" then ns.Bags() elseif t[1] == "earn" then ns.Earn() elseif t[1] == "craft" then ns.Crafts()
             elseif t[1] == "shop" then S.found = nil; ns.Shop() elseif t[1] == "market" then ns.Market() elseif t[1] == "settings" then ns.Settings() else ns.Results() end
         end)
         b:SetPoint("TOPLEFT", x, -42)
@@ -166,7 +174,7 @@ local function build()
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        x = x + 54
+        x = x + t[3] + 2
         f.tabs[#f.tabs + 1] = b
     end
     f.age = button(f, "", 176, 24, function() ns.Update() end)
@@ -424,6 +432,7 @@ local function build()
     f.foot:SetPoint("BOTTOMLEFT", 12, 12)
     f.foot:SetPoint("BOTTOMRIGHT", -12, 12)
     f.market = ns.BuildMarketTab(f, W)
+    f.enchant = ns.BuildEnchantTab(f)
     local tick = 0
     f:SetScript("OnUpdate", function(_, dt)
         tick = tick + dt
@@ -436,7 +445,7 @@ local function build()
     end)
 end
 
-function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
+function ns.List() return S.mode == "today" and (S.today or S.none) or S.mode == "shop" and (S.found or S.queue) or (S.mode == "settings" or S.mode == "market" or S.mode == "enchant") and S.none or S.mode == "earn" and S.earn or S.mode == "craft" and S.crafts or S.mode == "results" and S.results or S.mode == "bags" and S.bags or S.mode == "buy" and ns.Checked() or S.queue end
 
 -- On the Buy tab, show only deals whose live price was checked and is still good.
 local HIDE = { gone = true, crowded = true, ["too small"] = true, ["not a trade good"] = true, falling = true, ["type full"] = true, learned = true }
@@ -489,8 +498,10 @@ function ns.Refresh()
     for _, h in ipairs(f.heads) do h:SetPoint("TOPLEFT", h.x, -2 - top) end
     for i, r in ipairs(f.rows) do r:SetPoint("TOPLEFT", 0, -18 - top - (i - 1) * ROW_H) end
     for i, t in ipairs(today and { "What to do", "", "", "Gold" } or found and { "Item", "Listed", "Lowest", "" } or shop and { "Item", "Want / have", "You pay", "Max each" } or settings and { "", "", "", "" } or earn and { "Item", "How", "Lowest", "Usual" } or bags and { "Item", "Units", "Usual price", "All of it" } or results and { "Item", "Bought", "Sold", "Result" } or posted and { "Item", "Units", "Your price", "Cheapest other" } or craft and { "Item", "Sold a day", "Materials", "Profit" } or buy and { "Item", "Units", "You pay", "Profit" } or { "Item", "Units", "Price each", "Normal" }) do f.heads[i]:SetText(t) end
-    f.list:SetShown(S.mode ~= "market")
+    f.list:SetShown(S.mode ~= "market" and S.mode ~= "enchant")
     f.market:SetShown(S.mode == "market")
+    f.enchant:SetShown(S.mode == "enchant")
+    if S.mode == "enchant" then ns.DrawEnchant() end
     local from = buy and S.queue or list
     if S.lastIndex ~= S.index or S.lastQueue ~= from then
         S.lastIndex, S.lastQueue = S.index, from
@@ -547,7 +558,7 @@ function ns.Refresh()
     f.timer.text:SetText(ns.db.farming and "Stop timer" or "Start timer")
     for i, r in ipairs(f.sets) do r:SetShown(settings); r.value:SetText(ns.SettingText(i)) end
     f.message:SetShown(not settings)
-    if settings or S.mode == "market" and S.message ~= "" then f.foot:SetText(S.message) end
+    if settings or (S.mode == "market" or S.mode == "enchant") and S.message ~= "" then f.foot:SetText(S.message) end
     local o = S.offer
     local text = LABEL[S.state]
     if S.state == "ready" and o then

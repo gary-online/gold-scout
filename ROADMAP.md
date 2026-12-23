@@ -16,7 +16,11 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 - [x] Recipes, patterns and other single items can be bought and resold
 - [x] One-click app build (GoldScout.exe)
 
+## Enchanting customers (4.2, waiting for a check in the real game)
+- [x] Alerts for enchant requests in chat, with your own whisper text
+
 ## Stage 2: mail and money
+- [ ] Savings goals: put gold aside for a goal, see progress, and keep GoldScout from spending it
 - [ ] Mailbox "Open all" (one press), with sales counted in Results
 - [ ] Ledger of every sale and purchase; import TSM's purchase and sale history
 - [ ] Gold per hour and a gold goal with time left
@@ -35,7 +39,6 @@ plus things none of them have. Every buy, post and cancel stays one press by the
 
 ## Stage 5: extras
 - [ ] Cheapest path to level each profession
-- [ ] Enchanting customers: spot trade chat requests you can fill
 - [ ] Compare prices between auction houses
 - [ ] Undercut rivals list
 - [ ] A new name

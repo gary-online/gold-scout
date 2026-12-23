@@ -20,6 +20,7 @@ Free forever. Open source under GPL-3.0.
 | **Market** | Prices and price history of popular items. |
 | **Farm** | Ways to make gold at your level, and a farming timer for gold per hour. |
 | **Craft** | Recipes you know that make a profit at today's prices. |
+| **Enchant** | For enchanters: an alert when a player in chat asks for an enchant you know, with the cost of the materials and a whisper ready to send. You send it yourself. |
 | **Settings** | Spending limits, profit targets, auction length and more. |
 
 Item tooltips show the lowest price, the usual price, units sold a day, what you paid, the vendor and
